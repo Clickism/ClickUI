@@ -17,12 +17,17 @@ public class HitTester {
     @Nullable
     private HitTestResult hitTest(UiElement<?> element, Point mouse) {
         var bounds = element.bounds();
+        var containsMouse = bounds.contains(mouse);
+
+        if (element.clipsChildren() && !containsMouse) {
+            return null;
+        }
 
         // Search children in reverse order
         var children = element.children();
+        var childMouse = element.toChildRenderCoordinates(mouse);
         for (int i = children.size() - 1; i >= 0; i--) {
             var child = children.get(i);
-            var childMouse = element.toChildRenderCoordinates(mouse);
             var result = hitTest(child, childMouse);
 
             if (result != null) {
@@ -30,7 +35,7 @@ public class HitTester {
             }
         }
 
-        if (!bounds.contains(mouse)) return null;
+        if (!containsMouse) return null;
 
         // If no child was hit, take this element as the target.
         if (element.hitTestable()) {

@@ -227,12 +227,19 @@ public class Box extends UiElement<Box> {
 
     @Override
     public Point toChildRenderCoordinates(Point point) {
+        if (!scrollable) return point;
         return new Point(point.x(), (int) (point.y() + scrollY));
     }
 
     @Override
     public Point fromChildRenderCoordinates(Point point) {
+        if (!scrollable) return point;
         return new Point(point.x(), (int) (point.y() - scrollY));
+    }
+
+    @Override
+    public boolean clipsChildren() {
+        return scrollable;
     }
 
     @Override

@@ -458,6 +458,15 @@ public abstract class UiElement<S extends UiElement<S>>
     }
 
     /**
+     * Returns whether this element clips its children to its bounds during rendering and hit testing.
+     *
+     * @return whether this element clips its children to its bounds
+     */
+    public boolean clipsChildren() {
+        return false;
+    }
+
+    /**
      * Returns the position of this element in screen coordinates, which is the position of this element relative to the top-left corner of the screen.
      *
      * @return the position of this element in screen coordinates
