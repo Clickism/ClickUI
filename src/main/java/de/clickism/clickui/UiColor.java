@@ -156,24 +156,27 @@ public interface UiColor {
     }
 
     default UiColor darken(float factor) {
-        int r = (int) (red() * factor);
-        int g = (int) (green() * factor);
-        int b = (int) (blue() * factor);
-        return rgb(r, g, b);
+        var clamped = Math.max(0.0f, Math.min(1.0f, factor));
+        var r = Math.round(red() * (1.0f - clamped));
+        var g = Math.round(green() * (1.0f - clamped));
+        var b = Math.round(blue() * (1.0f - clamped));
+        return rgba(r, g, b, alpha());
     }
 
     default UiColor lighten(float factor) {
-        int r = (int) (red() + (255 - red()) * factor);
-        int g = (int) (green() + (255 - green()) * factor);
-        int b = (int) (blue() + (255 - blue()) * factor);
-        return rgb(r, g, b);
+        var clamped = Math.max(0.0f, Math.min(1.0f, factor));
+        var r = Math.round(red() + (255 - red()) * clamped);
+        var g = Math.round(green() + (255 - green()) * clamped);
+        var b = Math.round(blue() + (255 - blue()) * clamped);
+        return rgba(r, g, b, alpha());
     }
 
     default UiColor blend(UiColor other, float factor) {
-        int r = (int) (red() + (other.red() - red()) * factor);
-        int g = (int) (green() + (other.green() - green()) * factor);
-        int b = (int) (blue() + (other.blue() - blue()) * factor);
-        float a = alpha() + (other.alpha() - alpha()) * factor;
+        var clamped = Math.max(0.0f, Math.min(1.0f, factor));
+        var r = Math.round(red() + (other.red() - red()) * clamped);
+        var g = Math.round(green() + (other.green() - green()) * clamped);
+        var b = Math.round(blue() + (other.blue() - blue()) * clamped);
+        var a = alpha() + (other.alpha() - alpha()) * clamped;
         return rgba(r, g, b, a);
     }
 
@@ -186,8 +189,12 @@ public interface UiColor {
     }
 
     static UiColor rgba(int r, int g, int b, float a) {
-        int alpha = (int) (a * 255.0f);
-        int color = (alpha << 24) | (r << 16) | (g << 8) | b;
+        var cr = Math.max(0, Math.min(255, r));
+        var cg = Math.max(0, Math.min(255, g));
+        var cb = Math.max(0, Math.min(255, b));
+        var ca = Math.max(0.0f, Math.min(1.0f, a));
+        var alpha = Math.round(ca * 255.0f);
+        var color = (alpha << 24) | (cr << 16) | (cg << 8) | cb;
         return rgba(color);
     }
 

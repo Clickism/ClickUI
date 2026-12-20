@@ -44,15 +44,16 @@ loom {
 }
 
 java {
+    // Use the JDK/target required by Minecraft, but keep sourceCompatibility at Java 17
+    // so IntelliJ and javac enforce Java 17 syntax/APIs for older Minecraft versions (1.20.1)
     if (sc.current.parsed >= "1.20.5") {
         toolchain.languageVersion.set(JavaLanguageVersion.of(21))
-        sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     } else {
         toolchain.languageVersion.set(JavaLanguageVersion.of(17))
-        sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    sourceCompatibility = JavaVersion.VERSION_17
 }
 
 base {

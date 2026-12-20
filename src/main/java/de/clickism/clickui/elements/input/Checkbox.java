@@ -27,9 +27,11 @@ public class Checkbox extends UiElement<Checkbox> {
      */
     public Checkbox() {
         this.onClick(event -> {
+            if (!event.isLeftClick()) return;
             event.playSound();
             this.toggle();
             this.onCheckedChange.accept(this.checked);
+            event.consume();
         });
         this.style(style()
             .borderPosition(Border.Position.INSIDE)

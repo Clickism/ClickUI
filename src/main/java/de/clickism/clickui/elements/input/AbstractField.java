@@ -55,8 +55,8 @@ public abstract class AbstractField<S extends AbstractField<S>>
     private boolean allowInput = true;
     private boolean multiLine = false;
 
-    /*+
-     * Constructs a new AbstractTextField instance.
+    /**
+     * Constructs a new AbstractField instance.
      */
     public AbstractField() {
         // Register key press event handler
@@ -81,12 +81,20 @@ public abstract class AbstractField<S extends AbstractField<S>>
         });
         // Click to move cursor
         this.onClick(event -> {
-            if (!listening()) return;
+            if (!listening() || !event.isLeftClick()) return;
             int newCursorPos = cursorPosAt(event.x(), event.y());
             cursorPos = Mth.clamp(newCursorPos, 0, value.length());
             if (!KeyUtil.hasShiftDown()) {
                 highlightPos = cursorPos;
             }
+            handleCursorMove();
+            event.consume();
+        });
+        this.onFocusEnter(event -> {
+            updateSuggestion();
+        });
+        this.onFocusExit(event -> {
+            currentSuggestion = "";
         });
     }
 
@@ -105,14 +113,19 @@ public abstract class AbstractField<S extends AbstractField<S>>
      * @param value the text value to set
      */
     public S value(String value) {
+        if (value == null) {
+            value = "";
+        }
         if (Objects.equals(this.value, value)) {
             // Old value, don't trigger anything
             return self();
         }
         this.value = value;
-        // Make sure cursor is valid still
+        this.invalidInput = value.length() > maxLength;
+        // Make sure cursor and display positions are still valid
         this.cursorPos = Mth.clamp(cursorPos, 0, value.length());
         this.highlightPos = cursorPos;
+        this.displayPos = Mth.clamp(displayPos, 0, value.length());
         this.handleCursorMove();
         return self();
     }
@@ -286,8 +299,9 @@ public abstract class AbstractField<S extends AbstractField<S>>
         input = VersionUtil.applyDefaultFilter(input, multiLine);
         // Apply custom input filter
         input = inputFilter.apply(input);
-        // Limit to max length
-        int currentLength = value.length();
+        // Limit to max length, accounting for any highlighted text that will be replaced
+        var selectedLength = highlightEnd() - highlightStart();
+        var currentLength = value.length() - selectedLength;
         if (currentLength + input.length() > maxLength) {
             var allowed = maxLength - currentLength;
             if (allowed <= 0) {
@@ -333,21 +347,23 @@ public abstract class AbstractField<S extends AbstractField<S>>
      * It ensures that the cursor is always visible within the text box by adjusting the display position.
      */
     protected void updateDisplayPos() {
-        int width = bounds().width() - padding().horizontal();
-        width -= 4; // Padding for cursor
+        displayPos = Mth.clamp(displayPos, 0, value.length());
+        if (bounds().width() <= 0) {
+            // Not laid out yet; avoid clobbering displayPos with negative width
+            return;
+        }
+        var width = Math.max(0, bounds().width() - padding().horizontal() - 4); // Padding for cursor
 
         // Cursor is left of the visible text
         if (cursorPos <= displayPos) {
-            // Move cursor by half the width of the text box to the left
+            // Measure backwards from cursorPos by half the available width
             var half = Util.font().plainSubstrByWidth(
                 value.substring(0, cursorPos),
-                width / 2
+                width / 2,
+                true
             );
             // Set displayPos to the start of the visible text
-            displayPos = cursorPos - half.length();
-            if (displayPos < 0) {
-                displayPos = 0;
-            }
+            displayPos = Math.max(0, cursorPos - half.length());
             return;
         }
 
@@ -360,7 +376,13 @@ public abstract class AbstractField<S extends AbstractField<S>>
 
         // Cursor is right of the visible text
         if (cursorPos > visibleEnd) {
-            displayPos += cursorPos - visibleEnd;
+            // Measure backwards from cursorPos by the full available width so wide characters fit
+            var tail = Util.font().plainSubstrByWidth(
+                value.substring(0, cursorPos),
+                width,
+                true
+            );
+            displayPos = Math.max(0, cursorPos - tail.length());
         }
 
         // Clamp displayPos to valid range
@@ -386,6 +408,7 @@ public abstract class AbstractField<S extends AbstractField<S>>
      */
     protected void insertText(String string) {
         if (!listening()) return;
+        var oldValue = this.value;
         var filtered = applyFilter(string);
         // Update invalid state
         invalidInput = !string.equals(filtered);
@@ -405,7 +428,9 @@ public abstract class AbstractField<S extends AbstractField<S>>
         cursorPos = Mth.clamp(cursorPos + string.length(), 0, value.length());
         highlightPos = cursorPos;
         handleCursorMove();
-        triggerValueChanged();
+        if (!value.equals(oldValue)) {
+            triggerValueChanged();
+        }
     }
 
     /**
@@ -422,6 +447,7 @@ public abstract class AbstractField<S extends AbstractField<S>>
             insertText("");
             return;
         }
+        var oldValue = this.value;
         // Delete in direction
         if (direction > 0) {
             // Delete forward
@@ -439,7 +465,9 @@ public abstract class AbstractField<S extends AbstractField<S>>
         invalidInput = value.length() > maxLength;
 
         handleCursorMove();
-        triggerValueChanged();
+        if (!value.equals(oldValue)) {
+            triggerValueChanged();
+        }
     }
 
     /**
@@ -476,10 +504,18 @@ public abstract class AbstractField<S extends AbstractField<S>>
      * Moves the cursor to a valid position in the given direction
      * (positive for forward, negative for backward).
      *
-     * @param direction the direction to move in, positive or negative
+     * @param direction   the direction to move in, positive or negative
      * @param controlDown whether the control key is held down
+     * @param shiftDown   whether the shift key is held down
      */
-    protected void moveCursor(int direction, boolean controlDown) {
+    protected void moveCursor(int direction, boolean controlDown, boolean shiftDown) {
+        if (!shiftDown && highlightPos != cursorPos) {
+            // Collapse active selection to its start or end edge
+            cursorPos = direction > 0 ? highlightEnd() : highlightStart();
+            highlightPos = cursorPos;
+            handleCursorMove();
+            return;
+        }
         if (controlDown) {
             // Move to next word
             cursorPos = wordPosition(direction);
@@ -487,15 +523,7 @@ public abstract class AbstractField<S extends AbstractField<S>>
             // Move by one character
             cursorPos = Mth.clamp(cursorPos + direction, 0, value.length());
         }
-        if (highlightPos != cursorPos) {
-            // If highlight is active, move to highlight start or end
-            if (direction > 0) {
-                cursorPos = highlightEnd();
-            } else {
-                cursorPos = highlightStart();
-            }
-        }
-        if (!KeyUtil.hasShiftDown()) {
+        if (!shiftDown) {
             highlightPos = cursorPos;
         }
         handleCursorMove();
@@ -517,8 +545,10 @@ public abstract class AbstractField<S extends AbstractField<S>>
         }
         if (event.isCopy()) {
             // Copy highlighted text to clipboard
-            var keyboard = Minecraft.getInstance().keyboardHandler;
-            keyboard.setClipboard(highlightedText());
+            if (highlightPos != cursorPos) {
+                var keyboard = Minecraft.getInstance().keyboardHandler;
+                keyboard.setClipboard(highlightedText());
+            }
             return true;
         }
         if (event.isPaste()) {
@@ -529,9 +559,11 @@ public abstract class AbstractField<S extends AbstractField<S>>
         }
         if (event.isCut()) {
             // Copy highlighted text to clipboard and remove it from the value
-            var keyboard = Minecraft.getInstance().keyboardHandler;
-            keyboard.setClipboard(highlightedText());
-            insertText("");
+            if (highlightPos != cursorPos) {
+                var keyboard = Minecraft.getInstance().keyboardHandler;
+                keyboard.setClipboard(highlightedText());
+                insertText("");
+            }
             return true;
         }
         // Other keys
@@ -544,32 +576,36 @@ public abstract class AbstractField<S extends AbstractField<S>>
                 deleteText(1);
             }
             case KEY_LEFT -> {
-                moveCursor(-1, event.hasControlDown());
+                moveCursor(-1, event.hasControlDown(), event.hasShiftDown());
             }
             case KEY_RIGHT -> {
-                moveCursor(1, event.hasControlDown());
+                moveCursor(1, event.hasControlDown(), event.hasShiftDown());
             }
             case KEY_HOME -> {
                 cursorPos = 0;
-                if (!KeyUtil.hasShiftDown()) {
+                if (!event.hasShiftDown()) {
                     highlightPos = cursorPos;
                 }
             }
             case KEY_END -> {
                 cursorPos = value.length();
-                if (!KeyUtil.hasShiftDown()) {
+                if (!event.hasShiftDown()) {
                     highlightPos = cursorPos;
                 }
             }
             case KEY_TAB -> {
-                // Apply suggestion
+                // Apply suggestion if available
                 if (!currentSuggestion.isEmpty()) {
                     insertText(currentSuggestion);
+                } else {
+                    processed = false;
                 }
             }
             case KEY_ENTER, KEY_KP_ENTER -> {
                 if (multiLine) {
                     insertText("\n");
+                } else {
+                    processed = false;
                 }
             }
             default -> {
@@ -577,7 +613,9 @@ public abstract class AbstractField<S extends AbstractField<S>>
             }
         }
         // Calculate display pos after cursor movement
-        handleCursorMove();
+        if (processed) {
+            handleCursorMove();
+        }
         return processed;
     }
 
@@ -620,13 +658,18 @@ public abstract class AbstractField<S extends AbstractField<S>>
      * @return the cursor position corresponding to the mouse click
      */
     protected int cursorPosAt(int mouseX, int mouseY) {
-        var textPos = textPosition();
-        int x = mouseX - textPos.x();
+        var renderBounds = renderBounds();
+        var textX = renderBounds.x() + padding().left();
+        var x = mouseX - textX;
+        if (x <= 0) {
+            return Mth.clamp(displayPos, 0, value.length());
+        }
+        var clampedDisplayPos = Mth.clamp(displayPos, 0, value.length());
         // Get the substring of the value starting from displayPos
-        String visibleText = value.substring(displayPos);
+        var visibleText = value.substring(clampedDisplayPos);
         // Find the character index corresponding to the mouse click position
-        int charIndex = Util.font().plainSubstrByWidth(visibleText, x).length();
-        return displayPos + charIndex;
+        var charIndex = Util.font().plainSubstrByWidth(visibleText, x).length();
+        return clampedDisplayPos + charIndex;
     }
 
     /**
@@ -685,10 +728,15 @@ public abstract class AbstractField<S extends AbstractField<S>>
      * @return true if the cursor should be visible, false otherwise
      */
     private boolean isCursorVisible() {
-        // Blink every 6 ticks
+        if (!listening()) {
+            return false;
+        }
+        if (blinkInterval <= 0) {
+            return true;
+        }
         var time = System.currentTimeMillis();
         var blinking = time / blinkInterval % 2 == 0;
-        return listening() && !blinking;
+        return !blinking;
     }
 
     /**
@@ -697,19 +745,15 @@ public abstract class AbstractField<S extends AbstractField<S>>
      * @return true if the highlight should be visible, false otherwise
      */
     private boolean isHighlightVisible() {
-        return highlightPos != cursorPos;
+        return listening() && highlightPos != cursorPos;
     }
 
     @Override
     public void render(RenderContext context) {
-        // Render with scissor enabled
-        if (scrolling) {
-            context.graphics().withElementScissor(this, () -> {
-                renderTextField(context);
-            });
-        } else {
+        // Always clip text to the field bounds (whether scrolling or clipped)
+        context.graphics().withElementScissor(this, () -> {
             renderTextField(context);
-        }
+        });
     }
 
     /**
@@ -719,13 +763,17 @@ public abstract class AbstractField<S extends AbstractField<S>>
      */
     private void renderTextField(RenderContext context) {
         var graphics = context.graphics();
+        var placeholderVisible = isPlaceholderVisible();
         var text = textToShow();
 
-        if (scrolling) {
+        var translated = false;
+        if (scrolling && !placeholderVisible) {
             // Transform by display pos
-            int offset = context.font().width(text.substring(0, displayPos));
+            var clampedDisplayPos = Mth.clamp(displayPos, 0, text.length());
+            var offset = context.font().width(text.substring(0, clampedDisplayPos));
             graphics.push();
             graphics.translate(-offset, 0);
+            translated = true;
         }
 
         try {
@@ -734,15 +782,16 @@ public abstract class AbstractField<S extends AbstractField<S>>
             {
                 var x = textPos.x();
                 var y = textPos.y();
-                var placeholder = isPlaceholderVisible();
+                var suggestion = listening() ? currentSuggestion : "";
 
-                renderText(context, text, x, y, placeholder, currentSuggestion);
+                renderText(context, text, x, y, placeholderVisible, suggestion);
             }
 
             // Cursor
             if (isCursorVisible()) {
-                boolean inline = cursorPos < text.length();
-                var leftOfCursor = text.substring(0, cursorPos);
+                var clampedCursor = Mth.clamp(cursorPos, 0, text.length());
+                var inline = clampedCursor < text.length();
+                var leftOfCursor = text.substring(0, clampedCursor);
 
                 var font = context.font();
                 var x = textPos.x() + font.width(leftOfCursor);
@@ -753,10 +802,12 @@ public abstract class AbstractField<S extends AbstractField<S>>
             // Highlight
             if (isHighlightVisible()) {
                 // Calculate highlight start and end positions
-                String before = text.substring(0, highlightStart());
-                String highlighted = text.substring(highlightStart(), highlightEnd());
+                var start = Mth.clamp(highlightStart(), 0, text.length());
+                var end = Mth.clamp(highlightEnd(), 0, text.length());
+                var before = text.substring(0, start);
+                var highlighted = text.substring(start, end);
 
-                var font = Util.font();
+                var font = context.font();
 
                 var x = textPos.x() + font.width(before);
                 var y = textPos.y();
@@ -765,7 +816,7 @@ public abstract class AbstractField<S extends AbstractField<S>>
             }
         } finally {
             // Undo transform
-            if (scrolling) {
+            if (translated) {
                 graphics.pop();
             }
         }

@@ -108,8 +108,8 @@ public class LayoutEngine {
         // This also handles fixed sizes, as min and max sizes are equal for fixed sizing
         var min = element.effectiveMinSize();
         var max = element.effectiveMaxSize();
-        width = Mth.clamp(width, min.width(), max.width());
-        height = Mth.clamp(height, min.height(), max.height());
+        width = clampSize(width, min.width(), max.width());
+        height = clampSize(height, min.height(), max.height());
 
         // Set the measured size to the element
         if (measureWidth) {
@@ -122,18 +122,18 @@ public class LayoutEngine {
         // If not wrapChildren, don't check heights again
         if (!element.wrapChildren()) return;
 
-        // Wrap elements and update height if needed
-        // If children are wrapped,then, parent's cross size might need to be increased
-        var lines = wrapChildrenIfNeeded(element);
-        var totalLineCross = totalLineCross(element, lines);
-
+        // Wrap elements and update cross size if needed
         if (element.axis().isHorizontal() && measureHeight) {
+            var lines = wrapChildrenIfNeeded(element);
+            var totalLineCross = totalLineCross(element, lines);
             var newHeight = intrinsic.height() + padding.vertical() + totalLineCross;
-            height = Math.max(height, newHeight);
+            height = clampSize(Math.max(height, newHeight), min.height(), max.height());
             element.bounds(element.bounds().withHeight(height));
-        } else if (measureWidth) {
+        } else if (!element.axis().isHorizontal() && measureWidth) {
+            var lines = wrapChildrenIfNeeded(element);
+            var totalLineCross = totalLineCross(element, lines);
             var newWidth = intrinsic.width() + padding.horizontal() + totalLineCross;
-            width = Math.max(width, newWidth);
+            width = clampSize(Math.max(width, newWidth), min.width(), max.width());
             element.bounds(element.bounds().withWidth(width));
         }
     }
@@ -235,6 +235,7 @@ public class LayoutEngine {
             axisToAdd = Math.min(remainingSpace, axisToAdd);
 
             var atMaxSize = new ArrayList<UiElement<?>>();
+            var progressed = false;
 
             for (var child : growChildren) {
                 int main = child.bounds().mainSize(axis);
@@ -243,7 +244,7 @@ public class LayoutEngine {
                 var max = child.effectiveMaxSize();
                 if (horizontal) {
                     int width = child.bounds().width() + axisToAdd;
-                    if (width > max.width()) {
+                    if (width >= max.width()) {
                         width = max.width();
                         // Can't grow this child anymore
                         atMaxSize.add(child);
@@ -251,7 +252,7 @@ public class LayoutEngine {
                     child.bounds(child.bounds().withWidth(width));
                 } else {
                     int height = child.bounds().height() + axisToAdd;
-                    if (height > max.height()) {
+                    if (height >= max.height()) {
                         height = max.height();
                         // Can't grow this child anymore
                         atMaxSize.add(child);
@@ -259,6 +260,9 @@ public class LayoutEngine {
                     child.bounds(child.bounds().withHeight(height));
                 }
                 int added = child.bounds().mainSize(axis) - main;
+                if (added > 0) {
+                    progressed = true;
+                }
                 remainingSpace -= added;
                 if (remainingSpace <= 0) {
                     break;
@@ -267,6 +271,9 @@ public class LayoutEngine {
 
             // Remove children that can't be grown anymore
             growChildren.removeAll(atMaxSize);
+            if (!progressed && atMaxSize.isEmpty()) {
+                break;
+            }
         }
     }
 
@@ -327,13 +334,14 @@ public class LayoutEngine {
             axisToRemove = Math.min(-remainingSpace, axisToRemove);
 
             var atMinSize = new ArrayList<UiElement<?>>();
+            var progressed = false;
             for (var child : shrinkChildren) {
                 int oldMain = child.bounds().mainSize(axis);
                 if (oldMain != largest) continue;
                 // Shrink largest boxes by width to remove
                 if (axis.isHorizontal()) {
                     int width = child.bounds().width() - axisToRemove;
-                    if (width < child.effectiveMinSize().width()) {
+                    if (width <= child.effectiveMinSize().width()) {
                         width = child.effectiveMinSize().width();
                         // Can't shrink this child anymore
                         atMinSize.add(child);
@@ -341,7 +349,7 @@ public class LayoutEngine {
                     child.bounds(child.bounds().withWidth(width));
                 } else {
                     int height = child.bounds().height() - axisToRemove;
-                    if (height < child.effectiveMinSize().height()) {
+                    if (height <= child.effectiveMinSize().height()) {
                         height = child.effectiveMinSize().height();
                         // Can't shrink this child anymore
                         atMinSize.add(child);
@@ -349,6 +357,9 @@ public class LayoutEngine {
                     child.bounds(child.bounds().withHeight(height));
                 }
                 int removed = oldMain - child.bounds().mainSize(axis);
+                if (removed > 0) {
+                    progressed = true;
+                }
                 remainingSpace += removed;
                 if (remainingSpace >= 0) {
                     break;
@@ -357,6 +368,9 @@ public class LayoutEngine {
 
             // Remove children that can't be shrunk anymore
             shrinkChildren.removeAll(atMinSize);
+            if (!progressed && atMinSize.isEmpty()) {
+                break;
+            }
         }
     }
 
@@ -383,9 +397,10 @@ public class LayoutEngine {
      */
     private void growOrShrinkCrossChildren(UiElement<?> parent) {
         var axis = parent.axis();
+        var allowShrinkCross = parent.shrinkChildrenIfOverflowing(axis.opposite());
 
         // Calculate remaining cross space
-        int totalCross = parent.bounds().crossSize(axis) - parent.padding().crossPadding(axis);
+        var totalCross = Math.max(0, parent.bounds().crossSize(axis) - parent.padding().crossPadding(axis));
 
         // Grow or shrink all children
         for (var child : parent.layoutChildren()) {
@@ -395,7 +410,7 @@ public class LayoutEngine {
             int cross = child.bounds().crossSize(axis);
 
             boolean canGrow = child.crossSizing(axis).isGrow();
-            boolean canShrink = child.effectiveMinSize().crossSize(axis) < child.bounds().crossSize(axis);
+            boolean canShrink = allowShrinkCross && child.effectiveMinSize().crossSize(axis) < child.bounds().crossSize(axis);
 
             if (cross < totalCross && !canGrow) {
                 // Can't grow this child, skip it
@@ -409,10 +424,10 @@ public class LayoutEngine {
 
             // Set to the total cross size, clamped to the child's min and max sizes
             if (axis.isHorizontal()) {
-                int height = Mth.clamp(totalCross, min.height(), max.height());
+                int height = clampSize(totalCross, min.height(), max.height());
                 child.bounds(child.bounds().withHeight(height));
             } else {
-                int width = Mth.clamp(totalCross, min.width(), max.width());
+                int width = clampSize(totalCross, min.width(), max.width());
                 child.bounds(child.bounds().withWidth(width));
             }
         }
@@ -510,6 +525,10 @@ public class LayoutEngine {
             : parent.bounds().height() - parent.padding().vertical();
 
         int remaining = available - lineSize;
+        if (parent.clipsChildren() && remaining < 0) {
+            // Avoid pushing overflowing scrollable content above/left of scroll origin 0
+            remaining = 0;
+        }
 
         return (int) (remaining * parent.mainAlign().factor());
     }
@@ -532,8 +551,13 @@ public class LayoutEngine {
             ? parent.bounds().height() - parent.padding().vertical()
             : parent.bounds().width() - parent.padding().horizontal();
 
+        var crossRemaining = available - totalLineCrossSize;
+        if (parent.clipsChildren() && crossRemaining < 0) {
+            crossRemaining = 0;
+        }
+
         // Calculate aligned line start
-        var lineStart = (available - totalLineCrossSize) * parent.crossAlign().factor();
+        var lineStart = crossRemaining * parent.crossAlign().factor();
 
         // Align the child within the line based on the parent's cross alignment
         var childOffset = (lineCrossSize - childSize) * parent.crossAlign().factor();
@@ -630,6 +654,7 @@ public class LayoutEngine {
      */
     private static class Line {
         private final List<UiElement<?>> children = new ArrayList<>();
+        private int layoutChildCount = 0;
         private int mainSize = 0;
         private int crossSize = 0;
     }
@@ -655,7 +680,7 @@ public class LayoutEngine {
         var children = parent.children();
         for (var child : children) {
             if (!child.positioning().affectsLayout()) {
-                // Just add so it gets layed out, but don't change size
+                // Just add so it gets layed out, but don't change size or layoutChildCount
                 line.children.add(child);
                 continue;
             }
@@ -663,23 +688,25 @@ public class LayoutEngine {
             int mainSize = child.bounds().mainSize(axis);
             int crossSize = child.bounds().crossSize(axis);
 
-            // First child has no gap before
-            var gap = line.children.isEmpty()
+            // First layout child on a line has no gap before it
+            var gap = line.layoutChildCount == 0
                 ? 0
                 : parent.childGap();
 
             var newLineSize = line.mainSize + gap + mainSize;
-            // Check if we need to wrap to a new lines
-            var lineFull = newLineSize > maxMainSize && !line.children.isEmpty();
+            // Check if we need to wrap to a new line
+            var lineFull = newLineSize > maxMainSize && line.layoutChildCount > 0;
             if (lineFull && parent.wrapChildren()) {
                 // Finalize current line
                 lines.add(line);
-                // Start a new line
+                // Start a new line with no leading gap
                 line = new Line();
+                gap = 0;
             }
 
             // Add the child to the current line
             line.children.add(child);
+            line.layoutChildCount++;
             line.mainSize += gap + mainSize;
             line.crossSize = Math.max(line.crossSize, crossSize);
         }
@@ -692,6 +719,13 @@ public class LayoutEngine {
         return lines;
     }
 
+    private static int clampSize(int value, int min, int max) {
+        if (min > max) {
+            return min;
+        }
+        return Mth.clamp(value, min, max);
+    }
+
     private int totalLineCross(UiElement<?> element, List<Line> lines) {
         int lineGaps = Math.max(0, lines.size() - 1) * element.childGap();
         int totalLineCrossSize = lines.stream()
@@ -699,13 +733,6 @@ public class LayoutEngine {
             .sum();
         totalLineCrossSize += lineGaps; // Add gaps between lines
         return totalLineCrossSize;
-    }
-
-    private int totalLineMain(UiElement<?> element, List<Line> lines) {
-        return lines.stream()
-            .mapToInt(line -> line.mainSize)
-            .max()
-            .orElse(0);
     }
 
     /**

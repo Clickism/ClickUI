@@ -30,7 +30,7 @@ public class UiScreenHandler extends UiEventHandler implements UiScreenControls 
      * @param root the root element of the UI tree
      */
     public UiScreenHandler(UiElement<?> root) {
-        super(Component.empty(), root);
+        super(root instanceof UiScreen<?> screen ? screen.title() : Component.empty(), root);
         this.tree = new UiElementTree(root);
     }
 
@@ -44,7 +44,7 @@ public class UiScreenHandler extends UiEventHandler implements UiScreenControls 
     @Override
     //? if < 26.1 {
     //public void render
-    //?} elif >= 26.1 {
+    //?} else {
     public void extractRenderState
     //?}
             (GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {

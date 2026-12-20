@@ -55,31 +55,36 @@ public class Box extends UiElement<Box> {
      */
     public Box() {
         this.onScroll(event -> {
-            if (!scrollable) return;
+            if (!scrollable || !isOverflowing()) return;
+            var previousScrollY = this.scrollY;
             this.scrollY(scrollY - event.delta() * scrollRate);
-            event.consume();
+            if (this.scrollY != previousScrollY) {
+                event.consume();
+            }
         });
         // Drag events for scrolling
         this.onDragStart(event -> {
-            if (!scrollable) return;
+            if (!scrollable || !event.isLeftClick()) return;
             if (isMouseOnScrollbar(event.startX(), event.startY())) {
                 draggingScrollbar = true;
+                event.consume();
             }
-            event.consume();
         });
         this.onDrag(event -> {
             if (!draggingScrollbar) return;
-            // Scroll
-            var y = bounds().y();
-            var height = bounds().height();
+            // Scroll using screen-space render bounds so nested scroll boxes work
+            var renderBounds = renderBounds();
+            var y = renderBounds.y();
+            var height = renderBounds.height();
             if (event.currentY() < y) {
                 scrollY(0); // Scroll to top
+            } else if (event.currentY() > y + height) {
+                scrollY(maxScrollY()); // Scroll to bottom
             } else {
-                if (event.currentY() > y + height) {
-                    scrollY(maxScrollY()); // Scroll to bottom
-                } else {
+                var trackHeight = height - scrollbarHeight();
+                if (trackHeight > 0) {
                     // Scroll proportionally to mouse position
-                    double scrollRatio = Math.max(1, maxScrollY() / (height - scrollbarHeight()));
+                    var scrollRatio = Math.max(1.0, maxScrollY() / trackHeight);
                     this.scrollY(scrollY + event.deltaY() * scrollRatio);
                 }
             }
@@ -143,10 +148,10 @@ public class Box extends UiElement<Box> {
      * @return the total content height
      */
     protected int contentHeight() {
-        // TODO: Calculate via min and max XY of children
+        var layoutChildren = this.layoutChildren();
         if (axis().isHorizontal()) {
             // Horizontal axis
-            return this.children().stream()
+            return layoutChildren.stream()
                        .mapToInt(child -> child.bounds().height())
                        .max()
                        .orElse(0) + padding().top() + padding().bottom();
@@ -154,7 +159,7 @@ public class Box extends UiElement<Box> {
         // Vertical axis
         int totalPadding = padding().top() + padding().bottom();
         int totalGap = totalChildGap();
-        int childrenHeight = this.children().stream()
+        int childrenHeight = layoutChildren.stream()
             .mapToInt(child -> child.bounds().height())
             .sum();
         return childrenHeight + totalGap + totalPadding;
@@ -192,10 +197,14 @@ public class Box extends UiElement<Box> {
      */
     protected int scrollbarHeight() {
         var height = bounds().height();
-        int scrollbarHeight = ((height * height) / contentHeight());
-        // Ensure scrollbar is at least 32 pixels high
-        int maxScrollbarHeight = height - 8; // Ensure a bit of leeway
-        return Mth.clamp(scrollbarHeight, MIN_SCROLLBAR_HEIGHT, maxScrollbarHeight);
+        var contentHeight = contentHeight();
+        if (contentHeight <= 0 || height <= 0) {
+            return Math.max(0, height);
+        }
+        var scrollbarHeight = (height * height) / contentHeight;
+        var maxScrollbarHeight = Math.max(1, height - 8); // Ensure a bit of leeway
+        var minScrollbarHeight = Math.min(MIN_SCROLLBAR_HEIGHT, maxScrollbarHeight);
+        return Mth.clamp(scrollbarHeight, minScrollbarHeight, maxScrollbarHeight);
     }
 
     /**
@@ -219,8 +228,9 @@ public class Box extends UiElement<Box> {
     protected boolean isMouseOnScrollbar(double mouseX, double mouseY) {
         if (!scrollable) return false;
         if (!isOverflowing()) return false;
-        if (!bounds().contains(mouseX, mouseY)) return false;
-        int scrollbarX = scrollbarX();
+        var renderBounds = renderBounds();
+        if (!renderBounds.contains(mouseX, mouseY)) return false;
+        int scrollbarX = renderBounds.x() + renderBounds.width() - SCROLLBAR_WIDTH;
         int scrollbarEndX = scrollbarX + SCROLLBAR_WIDTH;
         return mouseX >= scrollbarX && mouseX <= scrollbarEndX;
     }
@@ -250,29 +260,34 @@ public class Box extends UiElement<Box> {
             return;
         }
         final var context = renderContextToUse(treeContext);
-        // Render self
-        this.renderElement(context);
+        if (!renderChildrenFirst()) {
+            this.renderElement(context);
+        }
         // Render children with scroll offset
         var graphics = context.graphics();
         // Enable scissor to clip children
         graphics.withElementScissor(this, () -> {
             graphics.push();
-            // Apply scroll offset
-            scrollY(scrollY); // Clamp scrollY to valid range
-            graphics.translate(0f, (float) -scrollY);
-            // Render children
-            for (var child : children()) {
-                child.renderTree(context);
+            try {
+                // Apply scroll offset
+                scrollY(scrollY); // Clamp scrollY to valid range
+                graphics.translate(0f, (float) -scrollY);
+                // Render children
+                for (var child : children()) {
+                    child.renderTree(context);
+                }
+            } finally {
+                graphics.pop();
             }
-            graphics.pop();
         });
 
-        if (scrollable && isOverflowing()) {
-            // TODO: Z-index, render scrollbar on top of children!
-            //  OLD: graphics.pose().translate(0, 0, 100);
-            renderScrollbar(context);
+        if (renderChildrenFirst()) {
+            this.renderElement(context);
         }
 
+        if (isOverflowing()) {
+            renderScrollbar(context);
+        }
     }
 
     @Override
@@ -286,20 +301,22 @@ public class Box extends UiElement<Box> {
      * @param context the render context to render with
      */
     protected void renderScrollbar(RenderContext context) {
+        var maxScroll = maxScrollY();
+        if (maxScroll <= 0) return;
         var graphics = context.graphics();
-        int scrollbarX = scrollbarX();
-        int scrollbarEndX = scrollbarX + SCROLLBAR_WIDTH;
+        var scrollbarX = scrollbarX();
+        var scrollbarEndX = scrollbarX + SCROLLBAR_WIDTH;
         // Scrollbar background
         var height = bounds().height();
         var y = bounds().y();
         graphics.fill(scrollbarX, y, scrollbarEndX, y + height, SCROLLBAR_BACKGROUND);
         // Render scrollbar
-        int scrollbarHeight = scrollbarHeight();
-        int scrollbarY = (int) (scrollY * (height - scrollbarHeight) / maxScrollY()) + y;
-        int scrollbarEndY = scrollbarY + scrollbarHeight;
-        // Render scrollbar
+        var scrollbarHeight = scrollbarHeight();
+        var scrollbarY = (int) (scrollY * (height - scrollbarHeight) / maxScroll) + y;
+        var scrollbarEndY = scrollbarY + scrollbarHeight;
+        // Render scrollbar thumb
         graphics.fill(scrollbarX, scrollbarY, scrollbarEndX, scrollbarEndY, SCROLLBAR_COLOR);
-        // Render shadow
-        graphics.fill(scrollbarX, scrollbarEndY, scrollbarEndX - 1, scrollbarEndY - 1, SCROLLBAR_SHADOW_COLOR);
+        // Render highlight bevel
+        graphics.fill(scrollbarX, scrollbarY, scrollbarEndX - 1, Math.max(scrollbarY, scrollbarEndY - 1), SCROLLBAR_SHADOW_COLOR);
     }
 }

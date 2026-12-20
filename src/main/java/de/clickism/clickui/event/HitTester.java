@@ -9,6 +9,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public class HitTester {
 
+    // TODO: Use optional hit test result to avoid nulls
     @Nullable
     public HitTestResult hitTest(UiElement<?> element, int mouseX, int mouseY) {
         return hitTest(element, new Point(mouseX, mouseY));
@@ -21,6 +22,11 @@ public class HitTester {
 
         if (element.clipsChildren() && !containsMouse) {
             return null;
+        }
+
+        // If this element renders on top of its children, hit-test it before its children
+        if (element.renderChildrenFirst() && containsMouse && element.hitTestable()) {
+            return new HitTestResult(element, mouse.x(), mouse.y());
         }
 
         // Search children in reverse order

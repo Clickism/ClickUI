@@ -10,7 +10,7 @@ public record Size(int width, int height) {
     /**
      * A sizing with zero width and height.
      */
-    public static Size ZERO = new Size(0, 0);
+    public static final Size ZERO = new Size(0, 0);
 
     /**
      * Returns the main size based on the given axis.

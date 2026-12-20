@@ -68,8 +68,7 @@ public class Text extends UiElement<Text> implements Wrappable {
      * @return The current Text element instance.
      */
     public Text content(String text) {
-        this.text(Component.literal(text));
-        return this;
+        return this.content(Component.literal(text));
     }
 
     /**
@@ -145,9 +144,17 @@ public class Text extends UiElement<Text> implements Wrappable {
     public void wrap(int maxWidth) {
         var font = Util.font();
         var fontScale = this.resolvedStyle().get(StyleProperty.FONT_SCALE);
-        this.lines = font
-            .getSplitter()
-            .splitLines(text, Mth.ceil((float) maxWidth / fontScale), Style.EMPTY);
+        if (fontScale <= 0f) {
+            fontScale = 1.0f;
+        }
+        if (maxWidth <= 0) {
+            this.lines = this.unwrappedLines;
+        } else {
+            var scaledMaxWidth = Math.max(1, Mth.floor((float) maxWidth / fontScale));
+            this.lines = font
+                .getSplitter()
+                .splitLines(text, scaledMaxWidth, Style.EMPTY);
+        }
         // Calculate new height
         var height = font.lineHeight * fontScale * lines.size();
         height += this.padding().vertical();
@@ -159,18 +166,19 @@ public class Text extends UiElement<Text> implements Wrappable {
     public void render(RenderContext context) {
         // Align text within padding and bounds
         var x = this.bounds().x() + this.padding().left();
-        var y = this.bounds().y() + this.padding().top();
+        float y = this.bounds().y() + this.padding().top();
         var renderer = new ScaledTextRenderer(context);
         var style = this.resolvedStyle();
         var fontScale = style.get(StyleProperty.FONT_SCALE);
         var color = style.get(StyleProperty.TEXT_COLOR);
 
         var charLines = Language.getInstance().getVisualOrder(lines);
+        var lineHeight = renderer.measureHeight(fontScale);
 
         // Render each line
         for (var line : charLines) {
             // Align text based on the specified alignment
-            var width = renderer.measureWidth(line, style.get(StyleProperty.FONT_SCALE));
+            var width = renderer.measureWidth(line, fontScale);
             var space = this.bounds().width() - this.padding().horizontal() - width;
             var lineX = x;
             switch (align) {
@@ -181,8 +189,8 @@ public class Text extends UiElement<Text> implements Wrappable {
                 }
             }
             // Render text
-            renderer.render(line, lineX, y, fontScale, color.color());
-            y += (int) renderer.measureHeight(fontScale);
+            renderer.render(line, lineX, Math.round(y), fontScale, color.color());
+            y += lineHeight;
         }
     }
 

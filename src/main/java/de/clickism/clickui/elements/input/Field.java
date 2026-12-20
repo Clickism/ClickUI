@@ -100,7 +100,7 @@ public abstract class Field<S extends Field<S>> extends AbstractField<S> {
         int x,
         int y,
         boolean placeholder,
-        String sugestion
+        String suggestion
     ) {
         var graphics = context.graphics();
         // Render invalid background if needed
@@ -117,8 +117,10 @@ public abstract class Field<S extends Field<S>> extends AbstractField<S> {
         var color = textColor(placeholder);
         graphics.text(text, x, y, color, textShadow);
         // Render suggestion
-        x += context.font().width(text);
-        graphics.text(sugestion, x, y, UiColor.GRAY.color(), textShadow);
+        if (suggestion != null && !suggestion.isEmpty()) {
+            x += context.font().width(text);
+            graphics.text(suggestion, x, y, UiColor.GRAY.color(), textShadow);
+        }
     }
 
     @Override

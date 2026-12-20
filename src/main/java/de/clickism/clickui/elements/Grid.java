@@ -6,6 +6,8 @@ import de.clickism.clickui.render.RenderContext;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -21,9 +23,12 @@ public class Grid extends UiElement<Grid> {
     /**
      * Creates a new grid layout with the specified number of columns.
      *
-     * @param columns the number of columns in the grid
+     * @param columns the number of columns in the grid (must be positive)
      */
     public Grid(int columns) {
+        if (columns <= 0) {
+            throw new IllegalArgumentException("Columns must be positive");
+        }
         this.columns = columns;
         this.rebuildGrid();
         this.invalidateLayout();
@@ -34,7 +39,7 @@ public class Grid extends UiElement<Grid> {
      * and children.
      */
     private void rebuildGrid() {
-        clear();
+        super.clear();
 
         int rowCount = (gridChildren.size() + columns - 1) / columns;
         var rows = new ArrayList<UiElement<?>>(rowCount);
@@ -57,21 +62,20 @@ public class Grid extends UiElement<Grid> {
             rows.get(index).add(gridChildren.get(i));
         }
 
-        axis(axis.isHorizontal()
-            ? Axis.HORIZONTAL
-            : Axis.VERTICAL);
-        rows.forEach(super::add);
+        for (var row : rows) {
+            super.addLast(row);
+        }
     }
 
     /**
      * Sets the number of columns in the grid layout.
      *
-     * @param columns the number of columns to set
+     * @param columns the number of columns to set (must be positive)
      * @return this grid instance for method chaining
      */
     public Grid columns(int columns) {
-        if (columns < 0) {
-            throw new IllegalArgumentException("Columns cannot be negative");
+        if (columns <= 0) {
+            throw new IllegalArgumentException("Columns must be positive");
         }
         this.columns = columns;
         this.rebuildGrid();
@@ -80,7 +84,61 @@ public class Grid extends UiElement<Grid> {
     }
 
     @Override
-    public Grid add(@Nullable UiElement<?> child) {
+    public Grid childGap(int childGap) {
+        super.childGap(childGap);
+        rebuildGrid();
+        return this;
+    }
+
+    @Override
+    public Grid axis(Axis axis) {
+        super.axis(axis);
+        rebuildGrid();
+        return this;
+    }
+
+    @Override
+    public Grid horizontal() {
+        return axis(Axis.HORIZONTAL);
+    }
+
+    @Override
+    public Grid vertical() {
+        return axis(Axis.VERTICAL);
+    }
+
+    @Override
+    public Grid children(@Nullable UiElement<?>... children) {
+        if (children == null) return this;
+        return children(Arrays.asList(children));
+    }
+
+    @Override
+    public Grid children(Collection<UiElement<?>> children) {
+        if (children == null) return this;
+        var added = false;
+        for (var child : children) {
+            if (child != null) {
+                gridChildren.add(child);
+                added = true;
+            }
+        }
+        if (added) {
+            rebuildGrid();
+        }
+        return this;
+    }
+
+    @Override
+    public Grid addFirst(@Nullable UiElement<?> child) {
+        if (child == null) return this;
+        gridChildren.add(0, child);
+        rebuildGrid();
+        return this;
+    }
+
+    @Override
+    public Grid addLast(@Nullable UiElement<?> child) {
         if (child == null) return this;
         gridChildren.add(child);
         rebuildGrid();
@@ -90,9 +148,16 @@ public class Grid extends UiElement<Grid> {
     @Override
     public Grid remove(@Nullable UiElement<?> child) {
         if (child == null) return this;
-        gridChildren.remove(child);
-        rebuildGrid();
+        if (gridChildren.remove(child)) {
+            rebuildGrid();
+        }
         return this;
+    }
+
+    @Override
+    public Grid clear() {
+        gridChildren.clear();
+        return super.clear();
     }
 
     @Override

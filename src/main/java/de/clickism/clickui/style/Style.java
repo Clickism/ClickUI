@@ -1,7 +1,10 @@
 package de.clickism.clickui.style;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
@@ -65,6 +68,24 @@ public class Style implements StyleBuilder<Style> {
         T currentValue = resolved.get(property);
         T newValue = updater.apply(currentValue);
         resolved.set(property, newValue);
+        return this;
+    }
+
+    /**
+     * Updates a {@link FourSided} style property against only the sides explicitly set on this style,
+     * leaving unset sides as {@code null} so per-side overrides merge cleanly.
+     *
+     * @param property The four-sided style property to update.
+     * @param updater  The function to apply to the current partial {@link FourSided}.
+     * @param <T>      The side value type.
+     * @return This Style instance, allowing for method chaining.
+     */
+    public <T> Style updateFourSided(StyleProperty<FourSided<T>> property, UnaryOperator<FourSided<T>> updater) {
+        FourSided<T> current = resolved.getRaw(property);
+        if (current == null) {
+            current = FourSided.empty();
+        }
+        resolved.set(property, updater.apply(current));
         return this;
     }
 
@@ -136,25 +157,49 @@ public class Style implements StyleBuilder<Style> {
      * Resolves the style for the given context, merging the base style with any applicable conditional styles.
      *
      * @param context The context to resolve the style against.
-     * @return A StyleMap containing the resolved style properties.
+     * @return A StyleData containing the resolved style properties.
      */
     public StyleData resolve(StyleContext context) {
-        // Start with the screen style map
-        StyleData resolved = new StyleData();
-        resolved.merge(this.resolved);
+        // Fast path: no conditional styles, avoid allocating a new StyleData/HashMap
+        if (conditionalStyles.isEmpty()) {
+            return this.resolved;
+        }
+        return resolveInternal(context, null);
+    }
 
-        // Apply conditional styles
+    private StyleData resolveInternal(StyleContext context, Set<Style> visited) {
+        if (conditionalStyles.isEmpty()) {
+            return this.resolved;
+        }
+        StyleData merged = null;
         for (var conditionalStyle : conditionalStyles) {
             if (!conditionalStyle.matches(context)) {
                 continue;
             }
-            // Merge the conditional style into the resolved style
             var childStyle = conditionalStyle.style();
-            var childResolved = childStyle.resolve(context);
-            resolved.merge(childResolved);
+            if (childStyle == null || childStyle == this) {
+                continue;
+            }
+            if (visited == null) {
+                visited = Collections.newSetFromMap(new IdentityHashMap<>());
+                visited.add(this);
+            }
+            if (!visited.add(childStyle)) {
+                continue;
+            }
+            if (merged == null) {
+                merged = new StyleData();
+                merged.merge(this.resolved);
+            }
+            try {
+                var childResolved = childStyle.resolveInternal(context, visited);
+                merged.merge(childResolved);
+            } finally {
+                visited.remove(childStyle);
+            }
         }
-
-        return resolved;
+        // If no conditional style matched, reuse base StyleData without allocating
+        return merged != null ? merged : this.resolved;
     }
 
     /**

@@ -43,9 +43,10 @@ loom {
 }
 
 java {
-    // Only 26.x, so always Java 25
+    // Only 26.x, so run/resolve with Java 25, but keep sourceCompatibility at Java 17
+    // so IntelliJ and javac enforce Java 17 syntax/APIs for older Minecraft versions (1.20.1)
     toolchain.languageVersion.set(JavaLanguageVersion.of(25))
-    sourceCompatibility = JavaVersion.VERSION_25
+    sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_25
 }
 
@@ -66,11 +67,15 @@ configurations {
 dependencies {
     minecraft("com.mojang:minecraft:$minecraftVersion")
 
+    compileOnly("net.fabricmc:fabric-loader:${property("deps.fabric_loader")}")
+
     // Testmod-only dependencies
-    "implementation"("net.fabricmc:fabric-loader:${property("deps.fabric_loader")}")
-    "implementation"("net.fabricmc.fabric-api:fabric-api:${property("deps.fabric_api")}")
+    "testmodImplementation"("net.fabricmc:fabric-loader:${property("deps.fabric_loader")}")
+    "testmodImplementation"("net.fabricmc.fabric-api:fabric-api:${property("deps.fabric_api")}")
 
     compileOnly("org.jetbrains:annotations:24.0.1")
+
+    // Testing
     testImplementation(platform("org.junit:junit-bom:6.0.0"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

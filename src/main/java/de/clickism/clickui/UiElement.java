@@ -40,7 +40,7 @@ public abstract class UiElement<S extends UiElement<S>>
     /**
      * Whether this element is the root of the tree and needs to be layed out again.
      */
-    private boolean dirtyLayout = false;
+    private boolean dirtyLayout = true;
 
     /**
      * Whether this element should render its children before itself.
@@ -233,19 +233,57 @@ public abstract class UiElement<S extends UiElement<S>>
     }
 
     /**
-     * Adds the given child to this element, and sets its parent to this element.
+     * Adds the given child to the end of this element's children, and sets its parent to this element.
      *
      * @param child the child to add
      * @return this element
      */
     public S add(@Nullable UiElement<?> child) {
+        return addLast(child);
+    }
+
+    /**
+     * Adds the given child to the beginning of this element's children, and sets its parent to this element.
+     *
+     * @param child the child to add
+     * @return this element
+     */
+    public S addFirst(@Nullable UiElement<?> child) {
+        return addAt(0, child);
+    }
+
+    /**
+     * Adds the given child to the end of this element's children, and sets its parent to this element.
+     *
+     * @param child the child to add
+     * @return this element
+     */
+    public S addLast(@Nullable UiElement<?> child) {
+        return addAt(this.children.size(), child);
+    }
+
+    private S addAt(int index, @Nullable UiElement<?> child) {
         // Allow null children to be passed in, but ignore them
         if (child == null) return self();
-        this.children.add(child);
+        // Prevent self-parenting and ancestor cycles
+        for (UiElement<?> ancestor = this; ancestor != null; ancestor = ancestor.parent) {
+            if (ancestor == child) {
+                throw new IllegalArgumentException("Cannot add an element or its ancestor as a child of itself");
+            }
+        }
         if (child.parent != null) {
+            if (child.parent == this) {
+                var existingIndex = this.children.indexOf(child);
+                if (existingIndex >= 0 && existingIndex < index) {
+                    index--;
+                }
+            }
             child.parent.children.remove(child);
         }
+        var clamped = Math.max(0, Math.min(index, this.children.size()));
+        this.children.add(clamped, child);
         child.parent = this;
+        invalidateLayout();
         return self();
     }
 
@@ -257,9 +295,12 @@ public abstract class UiElement<S extends UiElement<S>>
      */
     public S remove(@Nullable UiElement<?> child) {
         if (child == null) return self();
-        this.children.remove(child);
+        var removed = this.children.remove(child);
         if (child.parent == this) {
             child.parent = null;
+        }
+        if (removed) {
+            invalidateLayout();
         }
         return self();
     }
@@ -274,7 +315,24 @@ public abstract class UiElement<S extends UiElement<S>>
             child.parent = null;
         }
         this.children.clear();
+        invalidateLayout();
         return self();
+    }
+
+    @Override
+    public S focused(boolean focused) {
+        var handler = UiScreenHandler.current();
+        if (handler != null && this.root() == handler.rootElement()) {
+            if (focused) {
+                handler.updateFocusState(this, 0, 0);
+            } else if (handler.focusedElement() == this) {
+                handler.updateFocusState(null, 0, 0);
+            } else {
+                state().focused(false);
+            }
+            return self();
+        }
+        return ElementStateHolder.super.focused(focused);
     }
 
     @Override
@@ -302,7 +360,7 @@ public abstract class UiElement<S extends UiElement<S>>
      * @return the resolved style of this element
      */
     public StyleData resolvedStyle() {
-        return this.style.resolve(new StyleContext(this, this.state));
+        return this.style.resolve(StyleContext.of(this));
     }
 
     /**
@@ -347,8 +405,11 @@ public abstract class UiElement<S extends UiElement<S>>
      * @param event the event to propagate
      */
     public void propagateEventDown(Event event) {
-        // Fire children first
-        for (var child : children) {
+        if (event.state().consumed()) {
+            return;
+        }
+        // Fire children first (snapshot to avoid ConcurrentModificationException)
+        for (var child : List.copyOf(children)) {
             child.propagateEventDown(event);
             if (event.state().consumed()) {
                 return;
@@ -369,8 +430,8 @@ public abstract class UiElement<S extends UiElement<S>>
         if (event.state().consumed()) {
             return;
         }
-        // Fire children first
-        for (var child : children) {
+        // Fire children first (snapshot to avoid ConcurrentModificationException)
+        for (var child : List.copyOf(children)) {
             child.propagateEventDownGlobal(event);
             if (event.state().consumed()) {
                 return;
@@ -611,6 +672,15 @@ public abstract class UiElement<S extends UiElement<S>>
     public S ref(Ref<S> ref) {
         ref.set(self());
         return self();
+    }
+
+    /**
+     * Returns whether this element renders its children before itself.
+     *
+     * @return whether children are rendered before this element
+     */
+    public boolean renderChildrenFirst() {
+        return this.renderChildrenFirst;
     }
 
     /**

@@ -5,6 +5,7 @@ package de.clickism.clickui.event;
  *
  * @param <E> The type of event this listener handles.
  */
+@FunctionalInterface
 public interface EventListener<E extends Event> {
     /**
      * Handles the given event.

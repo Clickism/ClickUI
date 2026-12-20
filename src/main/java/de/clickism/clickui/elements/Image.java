@@ -52,31 +52,38 @@ public class Image extends UiElement<Image> {
 
     @Override
     public Size intrinsicSize() {
-        if (texture == null) {
+        if (texture == null || width <= 0 || height <= 0) {
             return Size.ZERO;
         }
         if (keepAspectRatio) {
-            // Get current width from bounds
+            // Get current width from bounds if laid out, otherwise fall back to natural width
             var currentWidth = bounds().width() - padding().horizontal();
+            if (currentWidth <= 0) {
+                currentWidth = width;
+            }
             // Calculate height based on aspect ratio
             var aspectRatio = (double) height / width;
-            var calculatedHeight = (int) (currentWidth * aspectRatio);
+            var calculatedHeight = (int) Math.round(currentWidth * aspectRatio);
             // Check that height is less than maxHeight
-            int maxHeight = effectiveMaxSize().height();
-            if (calculatedHeight > maxHeight) {
+            int maxHeight = effectiveMaxSize().height() - padding().vertical();
+            if (maxHeight > 0 && calculatedHeight > maxHeight) {
                 calculatedHeight = maxHeight;
                 // Recalculate width based on new height
-                currentWidth = (int) (calculatedHeight / aspectRatio);
+                currentWidth = (int) Math.round(calculatedHeight / aspectRatio);
             }
-            return new Size(currentWidth, calculatedHeight);
+            return new Size(Math.max(0, currentWidth), Math.max(0, calculatedHeight));
         }
         return new Size(width, height);
     }
 
     @Override
     public Size defaultMinSize() {
-        // Don't shrink by default
-        return intrinsicSize();
+        // Don't shrink by default; include padding to match layout contract
+        var intrinsic = intrinsicSize();
+        return new Size(
+            intrinsic.width() + padding().horizontal(),
+            intrinsic.height() + padding().vertical()
+        );
     }
 
     @Override
@@ -84,6 +91,10 @@ public class Image extends UiElement<Image> {
         if (texture == null) return;
         var graphics = context.graphics();
         var bounds = bounds();
+        var padding = padding();
+        var renderWidth = bounds.width() - padding.horizontal();
+        var renderHeight = bounds.height() - padding.vertical();
+        if (renderWidth <= 0 || renderHeight <= 0) return;
         // Override render to enable blending for semi-transparent textures
         // TODO: Check if transparency works!
         //? if < 26.1 {
@@ -93,10 +104,10 @@ public class Image extends UiElement<Image> {
         // Render image
         graphics.renderImage(
             texture,
-            bounds.x(),
-            bounds.y(),
-            bounds.width(),
-            bounds.height()
+            bounds.x() + padding.left(),
+            bounds.y() + padding.top(),
+            renderWidth,
+            renderHeight
         );
         // Revert blending
         //? if < 26.1

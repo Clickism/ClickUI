@@ -51,6 +51,17 @@ public class EventManager implements EventTarget<EventManager> {
     }
 
     /**
+     * Checks whether any listener is registered for the given event type.
+     *
+     * @param eventType The class of the event type to check.
+     * @return true if at least one listener is registered for the event type, false otherwise.
+     */
+    public boolean hasListeners(Class<? extends Event> eventType) {
+        var eventListeners = listeners.get(eventType);
+        return eventListeners != null && !eventListeners.isEmpty();
+    }
+
+    /**
      * Fires an event to all registered listeners for the event's type.
      *
      * @param event The event to fire.
@@ -63,9 +74,10 @@ public class EventManager implements EventTarget<EventManager> {
             return;
         }
 
-        for (var listener : eventListeners) {
+        // Snapshot to avoid ConcurrentModificationException if listeners mutate during dispatch
+        for (var listener : List.copyOf(eventListeners)) {
             @SuppressWarnings("unchecked")
-            EventListener<E> typedListener = (EventListener<E>) listener;
+            var typedListener = (EventListener<E>) listener;
             typedListener.handle(event);
         }
     }

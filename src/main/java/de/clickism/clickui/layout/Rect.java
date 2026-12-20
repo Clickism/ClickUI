@@ -12,7 +12,7 @@ public record Rect(int x, int y, int width, int height) {
     /**
      * A rectangle with zero position and size.
      */
-    public static Rect ZERO = new Rect(0, 0, 0, 0);
+    public static final Rect ZERO = new Rect(0, 0, 0, 0);
 
     /**
      * Returns the main size of the rectangle based on the given layout axis.
@@ -94,7 +94,7 @@ public record Rect(int x, int y, int width, int height) {
      * @return true if the rectangle is empty, false otherwise
      */
     public boolean isEmpty() {
-        return area() == 0;
+        return width <= 0 || height <= 0;
     }
 
     /**

@@ -32,9 +32,9 @@ public abstract class UiScreen<S extends UiScreen<S>> extends UiComponent<S>
      * @param title the title component to set
      * @return this UiScreen instance for method chaining
      */
-    public UiScreen<S> title(Component title) {
+    public S title(Component title) {
         this.title = title;
-        return this;
+        return self();
     }
 
     /**
@@ -43,9 +43,9 @@ public abstract class UiScreen<S extends UiScreen<S>> extends UiComponent<S>
      * @param background true to render the background, false to not render it
      * @return this UiScreen instance for method chaining
      */
-    public UiScreen<S> background(boolean background) {
+    public S background(boolean background) {
         this.background = background;
-        return this;
+        return self();
     }
 
     @Override

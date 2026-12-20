@@ -12,5 +12,5 @@ public record DragEndEvent(
     double endY,
     int button,
     EventState state
-) implements Event {
+) implements Event, MouseButtonEvent {
 }

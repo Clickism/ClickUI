@@ -75,13 +75,17 @@ public class Util {
     /**
      * Returns the current screen in the Minecraft client.
      *
-     * @return the current screen
+     * @return the current screen, or null if Minecraft is not initialized or no screen is open
      */
-    public static Screen currentScreen() {
+    public static @Nullable Screen currentScreen() {
+        var minecraft = Minecraft.getInstance();
+        if (minecraft == null) {
+            return null;
+        }
         //? if >=26.2 {
-        return Minecraft.getInstance().gui.screen();
+        return minecraft.gui != null ? minecraft.gui.screen() : null;
         //?} else
-        //return Minecraft.getInstance().screen;
+        //return minecraft.screen;
     }
 
 }

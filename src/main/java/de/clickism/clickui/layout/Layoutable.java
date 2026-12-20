@@ -45,7 +45,7 @@ public interface Layoutable<S extends Layoutable<S>>
     }
 
     default S growWidth() {
-        layout().width = Sizing.grow();
+        layout().width = layout().width.toGrow();
         return self();
     }
 
@@ -74,7 +74,7 @@ public interface Layoutable<S extends Layoutable<S>>
     }
 
     default S growHeight() {
-        layout().height = Sizing.grow();
+        layout().height = layout().height.toGrow();
         return self();
     }
 
@@ -121,8 +121,8 @@ public interface Layoutable<S extends Layoutable<S>>
     }
 
     default S grow() {
-        layout().width = Sizing.grow();
-        layout().height = Sizing.grow();
+        layout().width = layout().width.toGrow();
+        layout().height = layout().height.toGrow();
         return self();
     }
 

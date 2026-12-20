@@ -1,26 +1,26 @@
 package de.clickism.clickui.elements;
 
+import de.clickism.clickui.UiColor;
 import de.clickism.clickui.util.Util;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-
-import java.util.HashSet;
-import java.util.Set;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A simple UI element that represents a header with a title and level.
  */
 public class Header extends Text {
     private final Component text;
-    private Component styledText;
 
-    private Set<ChatFormatting> styles = new HashSet<>();
+    private @Nullable Boolean bold;
+    private @Nullable Boolean underline;
+    private @Nullable ChatFormatting color;
 
     /**
      * Creates a new Header element with the specified title and level.
      *
      * @param text  The title of the header.
-     * @param level The level of the header (1-5), which determines the font size and padding.
+     * @param level The level of the header (1-6), which determines the font size and padding.
      */
     public Header(Component text, int level) {
         super(text);
@@ -51,13 +51,13 @@ public class Header extends Text {
             case 5 -> {
                 fontScale = 1.0f;
                 underline(true);
-                color(ChatFormatting.GRAY);
+                this.style(style().textColor(UiColor.GRAY));
                 padding(em(1.33f), 0);
             }
             case 6 -> {
                 fontScale = 0.83f;
                 underline(true);
-                color(ChatFormatting.GRAY);
+                this.style(style().textColor(UiColor.GRAY));
                 padding(em(1.67f), 0);
             }
             default -> {
@@ -72,33 +72,36 @@ public class Header extends Text {
     }
 
     public Header bold(boolean bold) {
-        if (bold) {
-            styles.add(ChatFormatting.BOLD);
-        } else {
-            styles.remove(ChatFormatting.BOLD);
-        }
+        this.bold = bold;
         updateStyledText();
         return this;
     }
 
     public Header underline(boolean underline) {
-        if (underline) {
-            styles.add(ChatFormatting.UNDERLINE);
-        } else {
-            styles.remove(ChatFormatting.UNDERLINE);
-        }
+        this.underline = underline;
         updateStyledText();
         return this;
     }
 
-    public Header color(ChatFormatting color) {
-        styles.add(color);
+    public Header color(@Nullable ChatFormatting color) {
+        this.color = color;
         updateStyledText();
         return this;
     }
 
     private void updateStyledText() {
-        this.styledText = text.copy().withStyle(styles.toArray(new ChatFormatting[0]));
-        super.text(styledText);
+        var styled = text.copy().withStyle(s -> {
+            if (bold != null) {
+                s = s.withBold(bold);
+            }
+            if (underline != null) {
+                s = s.withUnderlined(underline);
+            }
+            if (color != null) {
+                s = s.withColor(color);
+            }
+            return s;
+        });
+        super.content(styled);
     }
 }

@@ -56,12 +56,25 @@ public interface ElementStateHolder<S extends ElementStateHolder<S>>
     }
 
     /**
-     * Checks if the element is disabled.
+     * Checks if <strong>this element itself</strong> is disabled.
      *
-     * @return true if the element is disabled, false otherwise
+     * @return true if this element itself is disabled, false otherwise
+     */
+    default boolean disabledSelf() {
+        return state().disabled;
+    }
+
+    /**
+     * Checks if the element <strong>or any of its ancestors</strong> is disabled.
+     *
+     * @return true if the element or any of its ancestors is disabled, false otherwise
      */
     default boolean disabled() {
-        return state().disabled;
+        if (disabledSelf()) {
+            return true;
+        }
+        var parent = state().element.parent();
+        return parent != null && parent.disabled();
     }
 
     /**

@@ -56,6 +56,12 @@ public interface UiScreenControls {
             Util.openScreen(null);
             return;
         }
+        if (this instanceof UiScreenHandler handler && current != handler) {
+            return;
+        }
+        if (this instanceof UiScreen<?> uiScreen && current.rootElement() != uiScreen) {
+            return;
+        }
 
         var parent = current.parentScreen();
         Util.openScreen(parent);

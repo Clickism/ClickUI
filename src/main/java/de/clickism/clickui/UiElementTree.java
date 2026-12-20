@@ -60,9 +60,14 @@ public class UiElementTree {
             var screen = new Box()
                 .width(screenWidth)
                 .height(screenHeight);
-            screen.children(this.root);
-            // Layout the tree
-            LAYOUT_ENGINE.layout(screen);
+            screen.add(this.root);
+            try {
+                // Layout the tree
+                LAYOUT_ENGINE.layout(screen);
+            } finally {
+                // Detach root so it remains the true root of the tree
+                screen.remove(this.root);
+            }
             // Clear dirty state
             root.clearDirtyLayout();
         }
@@ -80,15 +85,27 @@ public class UiElementTree {
     }
 
     /**
-     * Renders tooltips for all elements in the tree that have visible tooltips.
+     * Renders the tooltip for the deepest hovered element in the tree that has a visible tooltip.
      *
      * @param context the render context to use for rendering tooltips
      */
     public void renderTooltips(RenderContext context) {
-        Util.preOrder(root, element -> {
-            if (!element.isTooltipVisible()) return;
-            new TooltipRenderer(element.tooltip(), context).render();
-        });
+        var target = findTooltipTarget(root);
+        if (target != null) {
+            new TooltipRenderer(target.tooltip(), context).render();
+        }
+    }
+
+    private UiElement<?> findTooltipTarget(UiElement<?> element) {
+        var children = element.children();
+        // Reverse list
+        for (int i = children.size() - 1; i >= 0; i--) {
+            var found = findTooltipTarget(children.get(i));
+            if (found != null) {
+                return found;
+            }
+        }
+        return element.isTooltipVisible() ? element : null;
     }
 
     /**

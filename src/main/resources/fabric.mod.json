@@ -12,12 +12,11 @@
 		"sources": "https://github.com/Clickism/ClickUI"
 	},
 	"license": "ARR",
-	"environment": "*",
+	"environment": "client",
 	"depends": {
 		"fabricloader": "*",
 		"minecraft": "${minecraft_version}",
-		"java": ">=17",
-		"fabric-api": "*"
+		"java": ">=17"
 	},
 	"icon": "assets/click-ui/icon.png"
 }

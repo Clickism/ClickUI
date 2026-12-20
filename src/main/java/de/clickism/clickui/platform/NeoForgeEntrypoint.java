@@ -1,5 +1,5 @@
 //? if neoforge {
-/*package de.clickism.clickui;
+/*package de.clickism.clickui.platform;
 
 import net.neoforged.fml.common.Mod;
 

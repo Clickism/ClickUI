@@ -4,25 +4,15 @@ loaderVersion="[1,)"
 license="GPL-3.0"
 issueTrackerURL="https://github.com/Clickism/ClickUI/issues"
 showAsResourcePack=false
-clientSideOnly=false
+clientSideOnly=true
 
 [[mods]]
 modId="clickui"
 version="${mod_version}"
 displayName="ClickUI"
 #? if >=26.2 {
-iconFile="assets/clickui/icon.png"
+iconFile="assets/click-ui/icon.png"
 #?} else
-#logoFile="assets/clickui/icon.png"
+#logoFile="assets/click-ui/icon.png"
 authors="Clickism"
 description="A modern, declarative, reactive, client-side UI framework for Minecraft."
-
-#[[dependencies.clickui]]
-#modId="neoforge"
-#type="required"
-#versionRange="*"
-#side="BOTH"
-#
-#[[dependencies.clickui]]
-#modId = "minecraft"
-#type = "required"

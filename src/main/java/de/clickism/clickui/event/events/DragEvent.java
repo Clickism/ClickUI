@@ -14,7 +14,7 @@ public record DragEvent(
     double deltaY,
     int button,
     EventState state
-) implements Event {
+) implements Event, MouseButtonEvent {
     public double totalDeltaX() {
         return currentX - startX;
     }

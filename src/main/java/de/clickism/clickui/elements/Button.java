@@ -50,9 +50,15 @@ public class Button extends UiElement<Button> {
         this.style(style()
             .whenHovered(style()
                 .borderColor(UiColor.WHITE)
-                .borderPosition(Border.Position.CENTER)));
-        // Play down sound on click
-        this.onClick(event -> Util.playDownSound());
+                .borderPosition(Border.Position.CENTER))
+            .whenDisabled(style()
+                .textColor(UiColor.rgb(0xAAAAAA))));
+        // Play down sound on left click
+        this.onClick(event -> {
+            if (event.isLeftClick()) {
+                Util.playDownSound();
+            }
+        });
     }
 
     /**
@@ -65,13 +71,34 @@ public class Button extends UiElement<Button> {
     }
 
     /**
+     * Returns the label of the button.
+     *
+     * @return the label of the button
+     */
+    public Component label() {
+        return this.label;
+    }
+
+    /**
      * Sets the label of the button.
      *
      * @param label the label to set
+     * @return this button instance for chaining
      */
-    public void label(Component label) {
+    public Button label(Component label) {
         this.label = label;
         this.invalidateLayout();
+        return this;
+    }
+
+    /**
+     * Sets the label of the button from a String.
+     *
+     * @param label the label to set
+     * @return this button instance for chaining
+     */
+    public Button label(String label) {
+        return label(Component.literal(label));
     }
 
     /**
@@ -99,9 +126,11 @@ public class Button extends UiElement<Button> {
 
     @Override
     public Size intrinsicSize() {
-        var height = DEFAULT_HEIGHT - DEFAULT_PADDING.vertical();
         var fontScale = resolvedStyle().get(StyleProperty.FONT_SCALE);
-        var width = (int) (Util.font().width(label) * fontScale);
+        var defaultInnerHeight = DEFAULT_HEIGHT - DEFAULT_PADDING.vertical();
+        var scaledHeight = (int) Math.ceil(Util.font().lineHeight * fontScale);
+        var height = Math.max(defaultInnerHeight, scaledHeight);
+        var width = (int) Math.ceil(Util.font().width(label) * fontScale);
         return new Size(width, height);
     }
 
@@ -121,63 +150,54 @@ public class Button extends UiElement<Button> {
     }
 
     private void renderText(RenderContext context) {
-        scrollTextIfNeeded(context);
-        // Transform by displayOffsetX for scrolling effect
-        var graphics = context.graphics();
-        graphics.push();
-        var scissorBounds = graphics.scissorBounds(this);
-        var scissorPadding = 2;
-        graphics.enableScissor(new Rect(
-            scissorBounds.x() + scissorPadding,
-            scissorBounds.y(),
-            scissorBounds.width() - scissorPadding * 2,
-            scissorBounds.height()
-        ));
-        graphics.translate(-displayOffsetX, 0);
-        // Render label
         var style = resolvedStyle();
         var fontScale = style.get(StyleProperty.FONT_SCALE);
         var renderer = new ScaledTextRenderer(context);
-        // Center the label vertically and horizontally
         var bounds = this.bounds();
+        var scissorPadding = 2;
         var textWidth = renderer.measureWidth(label, fontScale);
-        var textHeight = renderer.measureHeight(fontScale);
-        var textX = (int) (bounds.x() + (bounds.width() - textWidth) / 2);
-        if (textWidth > bounds.width()) {
-            textX = bounds.x() + scissorPadding; // Align to left with padding if text is wider than button
-        }
-        var textY = (int) (bounds.y() + (bounds.height() - textHeight) / 2);
-        textY += 1; // Adjust for better visual alignment
-        // Text color
-        var color = state().disabled()
-            ? 0xFFAAAAAA
-            : 0xFFFFFFFF;
-        var shadowColor = style.get(StyleProperty.OVERLAY_COLOR)
-                .alpha(0.4f)
-                .color();
-        // Apply alpha since rendering separately
-        graphics.alpha(style.get(StyleProperty.ALPHA));
-        // Render default text
-        renderer.render(label, textX, textY, fontScale, color, true);
-        // Render shadow with lower alpha to match shadow color to outline color
-        renderer.render(label, textX + 1, textY + 1, fontScale, shadowColor, false);
-        // Render text again to ensure it's on top of the shadow
-        renderer.render(label, textX, textY, fontScale, color, false);
-        // Revert alpha and scissor
-        graphics.alpha(1.0f);
-        graphics.disableScissor();
-        // Undo transform
-        graphics.pop();
+        var shownWidth = Math.max(0, bounds.width() - scissorPadding * 2);
+
+        scrollTextIfNeeded(textWidth, shownWidth);
+
+        var graphics = context.graphics();
+        var scissorBounds = graphics.scissorBounds(this);
+        var scissorRect = new Rect(
+            scissorBounds.x() + scissorPadding,
+            scissorBounds.y(),
+            Math.max(0, scissorBounds.width() - scissorPadding * 2),
+            scissorBounds.height()
+        );
+
+        graphics.withScissor(scissorRect, () -> graphics.withAlpha(style.get(StyleProperty.ALPHA), () -> {
+            graphics.translate(-displayOffsetX, 0);
+            // Center the label vertically and horizontally
+            var textHeight = renderer.measureHeight(fontScale);
+            var textX = textWidth > shownWidth
+                ? bounds.x() + scissorPadding
+                : (int) (bounds.x() + (bounds.width() - textWidth) / 2);
+            var textY = (int) (bounds.y() + (bounds.height() - textHeight) / 2) + 1;
+
+            // Respect text color from style
+            var color = style.get(StyleProperty.TEXT_COLOR).color();
+            var overlay = style.get(StyleProperty.OVERLAY_COLOR);
+
+            if (overlay != null && overlay.alpha() > 0f) {
+                // Render default text
+                renderer.render(label, textX, textY, fontScale, color, true);
+                // Render shadow with lower alpha to match shadow color to outline color
+                var shadowColor = overlay.alpha(0.4f).color();
+                renderer.render(label, textX + 1, textY + 1, fontScale, shadowColor, false);
+                // Render text again to ensure it's on top of the shadow
+                renderer.render(label, textX, textY, fontScale, color, false);
+            } else {
+                // Render default text
+                renderer.render(label, textX, textY, fontScale, color, true);
+            }
+        }));
     }
 
-    private void scrollTextIfNeeded(RenderContext context) {
-        var bounds = this.bounds();
-        var fontScale = resolvedStyle().get(StyleProperty.FONT_SCALE);
-        var renderer = new ScaledTextRenderer(context);
-
-        var textWidth = renderer.measureWidth(label, fontScale);
-        var shownWidth = bounds.width() - 4; // Account for scissor padding
-
+    private void scrollTextIfNeeded(float textWidth, int shownWidth) {
         if (textWidth <= shownWidth) {
             displayOffsetX = 0;
             return;
@@ -208,12 +228,10 @@ public class Button extends UiElement<Button> {
         RenderSystem.defaultBlendFunc();
         *///?}
         // Render button texture
-        var sprite = VersionUtil.buttonSprite(state().disabled());
+        var sprite = VersionUtil.buttonSprite(disabled());
         try {
             graphics.renderSpriteSliced(sprite, bounds.x(), bounds.y(), bounds.width(), bounds.height());
-        } catch (Exception e) {
-            // Log the error and continue rendering
-            System.err.println("Error rendering button background: " + e.getMessage());
+        } catch (Exception ignored) {
         }
         // Revert blending
         //? if < 26.1

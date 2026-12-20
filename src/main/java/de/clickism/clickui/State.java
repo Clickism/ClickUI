@@ -1,5 +1,6 @@
 package de.clickism.clickui;
 
+import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -38,6 +39,9 @@ public class State<T> {
      * @param value The new value to set for the state.
      */
     public void update(T value) {
+        if (Objects.equals(this.value, value)) {
+            return;
+        }
         this.value = value;
         this.callback.accept(value);
     }

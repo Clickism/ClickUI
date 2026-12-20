@@ -22,7 +22,7 @@ public record Sizing(Type type, Integer fixed, Integer min, Integer max) {
         return new Sizing(Type.FIXED, value, value, value);
     }
 
-    /*+
+    /**
      * Creates a new Sizing instance with type FIT.
      *
      * @return A new Sizing instance with type FIT.
@@ -38,6 +38,18 @@ public record Sizing(Type type, Integer fixed, Integer min, Integer max) {
      */
     public static Sizing grow() {
         return new Sizing(Type.GROW, null, null, null);
+    }
+
+    /**
+     * Returns a GROW Sizing that preserves any non-fixed min/max constraints from this sizing.
+     *
+     * @return A Sizing instance with type GROW.
+     */
+    public Sizing toGrow() {
+        if (type == Type.FIXED) {
+            return grow();
+        }
+        return new Sizing(Type.GROW, null, min, max);
     }
 
     /**

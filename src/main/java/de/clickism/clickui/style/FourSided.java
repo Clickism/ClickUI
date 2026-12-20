@@ -16,7 +16,7 @@ public record FourSided<T>(
     T right,
     T bottom,
     T left
-) {
+) implements Mergeable<FourSided<T>> {
     /**
      * An enumeration representing the four sides: TOP, RIGHT, BOTTOM, and LEFT.
      */
@@ -39,6 +39,30 @@ public record FourSided<T>(
      */
     public static <T> FourSided<T> of(T top, T right, T bottom, T left) {
         return new FourSided<>(top, right, bottom, left);
+    }
+
+    /**
+     * Creates a FourSided instance with {@code null} for all sides (representing unset sides).
+     *
+     * @param <T> the type of the values for each side
+     * @return a FourSided instance with null on all sides
+     */
+    public static <T> FourSided<T> empty() {
+        return new FourSided<>(null, null, null, null);
+    }
+
+    @Override
+    public FourSided<T> merge(FourSided<T> override) {
+        if (override == null) return this;
+        if (override.top != null && override.right != null && override.bottom != null && override.left != null) {
+            return override;
+        }
+        return new FourSided<>(
+            override.top != null ? override.top : this.top,
+            override.right != null ? override.right : this.right,
+            override.bottom != null ? override.bottom : this.bottom,
+            override.left != null ? override.left : this.left
+        );
     }
 
     /**

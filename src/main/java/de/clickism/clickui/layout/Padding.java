@@ -12,7 +12,7 @@ public record Padding(int top, int right, int bottom, int left) {
     /**
      * A padding with zero values for all sides.
      */
-    public static Padding ZERO = new Padding(0, 0, 0, 0);
+    public static final Padding ZERO = new Padding(0, 0, 0, 0);
 
     /**
      * Creates a uniform padding with the same value for all sides.

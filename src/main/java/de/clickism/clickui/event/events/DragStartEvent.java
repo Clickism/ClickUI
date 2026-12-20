@@ -10,5 +10,5 @@ public record DragStartEvent(
     double startY,
     int button,
     EventState state
-) implements Event {
+) implements Event, MouseButtonEvent {
 }

@@ -1,6 +1,8 @@
 package de.clickism.clickui.render;
 
-import com.mojang.math.Axis;
+//? if < 26.1
+//import com.mojang.math.Axis;
+import de.clickism.clickui.UiColor;
 import de.clickism.clickui.UiElement;
 import de.clickism.clickui.layout.Rect;
 import de.clickism.clickui.util.Util;
@@ -9,6 +11,7 @@ import net.minecraft.client.gui.screens.inventory.tooltip.TooltipRenderUtil;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 
 //? if >= 26.1 {
@@ -126,7 +129,7 @@ public class UiGraphics {
         graphics.pose().scale(
             x, y
             //? if < 26.1
-            //, 0
+            //, 1.0f
         );
     }
 
@@ -155,11 +158,14 @@ public class UiGraphics {
      */
     public void withScaleAbout(float x, float y, float scaleX, float scaleY, Runnable action) {
         push();
-        translate(x, y);
-        scale(scaleX, scaleY);
-        translate(-x, -y);
-        action.run();
-        pop();
+        try {
+            translate(x, y);
+            scale(scaleX, scaleY);
+            translate(-x, -y);
+            action.run();
+        } finally {
+            pop();
+        }
     }
 
 
@@ -200,9 +206,12 @@ public class UiGraphics {
             rect.x() + rect.width(),
             rect.y() + rect.height()
         );
-        action.run();
-        graphics.disableScissor();
-        pop();
+        try {
+            action.run();
+        } finally {
+            graphics.disableScissor();
+            pop();
+        }
     }
 
     /**
@@ -245,7 +254,7 @@ public class UiGraphics {
      * @param color The color to fill the rectangle with (ARGB format).
      */
     public void fill(int x0, int y0, int x1, int y1, int color) {
-        fill(RenderMode.GUI, x0, y0, x1, y1, withAlpha(color));
+        fill(RenderMode.GUI, x0, y0, x1, y1, color);
     }
 
     /**
@@ -260,7 +269,7 @@ public class UiGraphics {
      */
     public void fill(RenderMode type, int x0, int y0, int x1, int y1, int color) {
         var pipeline = type.pipeline();
-        graphics.fill(pipeline, x0, y0, x1, y1, withAlpha(color));
+        graphics.fill(pipeline, x0, y0, x1, y1, applyAlpha(color));
     }
 
     /**
@@ -274,7 +283,7 @@ public class UiGraphics {
      */
     public void outline(int x, int y, int width, int height, int color) {
         //~ if < 26.1 '.outline' -> '.renderOutline'
-        graphics.outline(x, y, width, height, withAlpha(color));
+        graphics.outline(x, y, width, height, applyAlpha(color));
     }
 
     /**
@@ -284,7 +293,7 @@ public class UiGraphics {
      * @param color The color to draw the outline with (ARGB format).
      */
     public void outline(Rect rect, int color) {
-        outline(rect.x(), rect.y(), rect.width(), rect.height(), withAlpha(color));
+        outline(rect.x(), rect.y(), rect.width(), rect.height(), color);
     }
 
     /**
@@ -296,7 +305,7 @@ public class UiGraphics {
      * @param color The color to draw the line with (ARGB format).
      */
     public void horizontalLine(int x0, int x1, int y, int color) {
-        fill(x0, y, x1 + 1, y + 1, withAlpha(color));
+        fill(x0, y, x1 + 1, y + 1, color);
     }
 
     /**
@@ -308,7 +317,7 @@ public class UiGraphics {
      * @param color  The color to draw the line with (ARGB format).
      */
     public void verticalLine(int x, int y0, int y1, int color) {
-        fill(x, y0 + 1, x + 1, y1, withAlpha(color));
+        fill(x, y0, x + 1, y1 + 1, color);
     }
 
     //~ if < 26.1 '.text' -> '.drawString' {
@@ -323,7 +332,7 @@ public class UiGraphics {
      * @param dropShadow  Whether to draw a drop shadow behind the text.
      */
     public void text(String string, int x, int y, int color, boolean dropShadow) {
-        graphics.text(Util.font(), string, x, y, withAlpha(color), dropShadow);
+        graphics.text(Util.font(), string, x, y, applyAlpha(color), dropShadow);
     }
 
     /**
@@ -336,7 +345,7 @@ public class UiGraphics {
      * @param dropShadow  Whether to draw a drop shadow behind the text.
      */
     public void text(FormattedCharSequence text, int x, int y, int color, boolean dropShadow) {
-        graphics.text(Util.font(), text, x, y, withAlpha(color), dropShadow);
+        graphics.text(Util.font(), text, x, y, applyAlpha(color), dropShadow);
     }
 
     /**
@@ -349,7 +358,7 @@ public class UiGraphics {
      * @param dropShadow  Whether to draw a drop shadow behind the text.
      */
     public void text(Component text, int x, int y, int color, boolean dropShadow) {
-        graphics.text(Util.font(), text, x, y, withAlpha(color), dropShadow);
+        graphics.text(Util.font(), text, x, y, applyAlpha(color), dropShadow);
     }
 
     //~}
@@ -381,10 +390,10 @@ public class UiGraphics {
      * @param alpha The alpha value to set (0.0f to 1.0f).
      */
     public void alpha(float alpha) {
-        this.alpha = alpha;
+        this.alpha = Mth.clamp(alpha, 0.0f, 1.0f);
         // Set color globally
         //? if < 26.1
-        //graphics.setColor(1.0f, 1.0f, 1.0f, alpha);
+        //graphics.setColor(1.0f, 1.0f, 1.0f, this.alpha);
     }
 
     /**
@@ -397,6 +406,23 @@ public class UiGraphics {
     }
 
     /**
+     * Executes the given action with the current alpha multiplied by the specified alpha,
+     * restoring the previous alpha afterward.
+     *
+     * @param alpha  The alpha multiplier to apply (0.0f to 1.0f).
+     * @param action The action to execute with the modified alpha.
+     */
+    public void withAlpha(float alpha, Runnable action) {
+        var oldAlpha = this.alpha;
+        alpha(oldAlpha * alpha);
+        try {
+            action.run();
+        } finally {
+            alpha(oldAlpha);
+        }
+    }
+
+    /**
      * Applies the current alpha value to the given color and returns the resulting color.
      * <p>
      * If global alpha is already applied (in versions < 26.1), this method will return the original color.
@@ -404,16 +430,14 @@ public class UiGraphics {
      * @param color The original color (ARGB format).
      * @return The color with the current alpha value applied (ARGB format).
      */
-    public int withAlpha(int color) {
+    public int applyAlpha(int color) {
         //? if <26.1 {
         /*// Alpha is applied globally already here
         return color;
         *///?} else {
-        int a = (int) ((color >> 24 & 0xFF) * alpha);
-        int r = color >> 16 & 0xFF;
-        int g = color >> 8 & 0xFF;
-        int b = color & 0xFF;
-        return a << 24 | r << 16 | g << 8 | b;
+        return UiColor.rgba(color)
+            .multiplyAlpha(alpha())
+            .color();
         //?}
     }
 
@@ -499,7 +523,7 @@ public class UiGraphics {
             width, height,
             width, height
             //? if >= 26.1
-            ,withAlpha(WHITE)
+            , applyAlpha(WHITE)
         );
     }
 

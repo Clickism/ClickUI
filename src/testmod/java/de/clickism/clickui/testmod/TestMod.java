@@ -87,8 +87,13 @@ public class TestMod implements BaseComponents {
     /*public TestMod(/^? if neoforge {^//^IEventBus modBus^//^?}^/) {
         openMenuKey = new KeyMapping(
             "key.clickuitestmod.open_menu",
-            InputConstants.Type.KEYSYM,
+            //? if >=26.3 {
+            InputConstants.Type.KEYBOARD,
+            SDLKeycode.SDLK_O,
+            //?} else {
+            /^InputConstants.Type.KEYSYM,
             GLFW.GLFW_KEY_O,
+            ^///?}
             //? if >= 26.1 {
             new KeyMapping.Category(Identifier.fromNamespaceAndPath("clickui","testmod"))
             //?} else
@@ -296,7 +301,10 @@ public class TestMod implements BaseComponents {
                                 this.openTestScreen();
                             }),
                         image(
+                            //? if >= 1.21.1 {
                             Identifier.withDefaultNamespace("textures/block/stone.png"),
+                            //?} else
+                            //new Identifier("textures/block/stone.png"),
                             64,
                             64
                         ),

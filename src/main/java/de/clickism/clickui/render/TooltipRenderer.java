@@ -28,7 +28,9 @@ public class TooltipRenderer {
      * Renders the tooltip at the current mouse position.
      */
     public void render() {
-        var screen = UiScreenHandler.current();
+        var screen = context.screen() != null
+            ? context.screen()
+            : UiScreenHandler.current();
         if (screen == null) return;
 
         // Prepare the tooltip for rendering
@@ -40,24 +42,27 @@ public class TooltipRenderer {
         double tooltipX = context.mouseX() + offset;
         double tooltipY = context.mouseY() + offset;
 
-        // Adjust position if tooltip goes off-screen
+        // Adjust position if tooltip goes off-screen and clamp to >= 0
         var bounds = tooltip.root().bounds();
         if (tooltipX + bounds.width() + offset > screen.width) {
-            tooltipX = screen.width - bounds.width() - offset;
+            tooltipX = Math.max(0, screen.width - bounds.width() - offset);
         }
         if (tooltipY + bounds.height() + offset > screen.height) {
-            tooltipY = screen.height - bounds.height() - offset;
+            tooltipY = Math.max(0, screen.height - bounds.height() - offset);
         }
 
         // Render the tooltip at the calculated position
         var graphics = context.graphics();
         graphics.push();
-        graphics.translate((float) tooltipX, (float) tooltipY);
+        try {
+            graphics.translate((float) tooltipX, (float) tooltipY);
 
-        // Render background with padding
-        graphics.tooltipBackground(bounds, null);
-        // Render tooltip content
-        tooltip.render(context);
-        graphics.pop();
+            // Render background with padding
+            graphics.tooltipBackground(bounds, null);
+            // Render tooltip content
+            tooltip.render(context);
+        } finally {
+            graphics.pop();
+        }
     }
 }

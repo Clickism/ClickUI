@@ -17,7 +17,7 @@ public class NumberField extends Field<NumberField> {
     private boolean allowNegative = true;
 
     private double maxValue = Double.MAX_VALUE;
-    private double minValue = Double.MIN_VALUE;
+    private double minValue = -Double.MAX_VALUE;
 
     private Consumer<Double> onNumberChanged = value -> {};
 
@@ -76,6 +76,9 @@ public class NumberField extends Field<NumberField> {
      * @return the formatted string representation of the value
      */
     private String formatValue(double value) {
+        if (Double.isNaN(value) || Double.isInfinite(value)) {
+            return "";
+        }
         return BigDecimal.valueOf(value)
             .stripTrailingZeros()
             .toPlainString();
@@ -91,12 +94,18 @@ public class NumberField extends Field<NumberField> {
         if (string.isEmpty()) {
             return true;
         }
-        var value = parseValue();
-        if (value == null) {
+        if (!allowDecimal && (string.indexOf('.') >= 0 || string.indexOf(',') >= 0)) {
             return false;
         }
-        // Check if between bounds
-        return value >= minValue && value <= maxValue;
+        var raw = parseRawValue(string);
+        if (raw == null) {
+            return false;
+        }
+        if (!allowNegative && raw < 0) {
+            return false;
+        }
+        // Check if between bounds (using unclamped raw value)
+        return raw >= minValue && raw <= maxValue;
     }
 
     /**
@@ -144,21 +153,35 @@ public class NumberField extends Field<NumberField> {
     }
 
     /**
-     * Parses the current value of the input field as a Double.
+     * Parses the given string as an unclamped Double.
      *
+     * @param string the string to parse
      * @return parsed value or null if invalid
      */
-    private @Nullable Double parseValue() {
+    private @Nullable Double parseRawValue(String string) {
         try {
-            var fixed = this.value().replace(',', '.');
+            var fixed = string.replace(',', '.');
             var parsed = Double.parseDouble(fixed);
             if (Double.isNaN(parsed) || Double.isInfinite(parsed)) {
                 return null;
             }
-            return Mth.clamp(parsed, minValue, maxValue);
+            return parsed;
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    /**
+     * Parses the current value of the input field as a Double, clamped to [minValue, maxValue].
+     *
+     * @return parsed value or null if invalid
+     */
+    private @Nullable Double parseValue() {
+        var parsed = parseRawValue(this.value());
+        if (parsed == null) {
+            return null;
+        }
+        return Mth.clamp(parsed, minValue, maxValue);
     }
 
     /**

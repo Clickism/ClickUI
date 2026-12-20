@@ -31,15 +31,35 @@ public record StyleData(
     }
 
     /**
+     * Returns the raw value of the specified style property without filling defaults, or null if not set.
+     *
+     * @param property the style property to retrieve
+     * @param <T>      the type of the style property
+     * @return the raw value, or null if not set
+     */
+    @SuppressWarnings("unchecked")
+    public <T> T getRaw(StyleProperty<T> property) {
+        return (T) properties.get(property);
+    }
+
+    /**
      * Returns the value of the specified style property, or its default value if not set.
      *
      * @param property the style property to retrieve
      * @param <T>      the type of the style property
      * @return the value of the style property, or its default value if not set
      */
-    @SuppressWarnings("unchecked")
+    @SuppressWarnings({"unchecked", "rawtypes"})
     public <T> T get(StyleProperty<T> property) {
-        return (T) properties.getOrDefault(property, property.defaultValue());
+        var value = properties.get(property);
+        var defaultValue = property.defaultValue();
+        if (value == null) {
+            return defaultValue;
+        }
+        if (defaultValue instanceof Mergeable<?> mergeable) {
+            return (T) ((Mergeable) mergeable).merge(value);
+        }
+        return (T) value;
     }
 
     /**
@@ -54,12 +74,23 @@ public record StyleData(
 
     /**
      * Merges the properties of another StyleData into this one.
-     * If a property exists in both maps, the value from the other map will overwrite the value in this map.
+     * If a property exists in both maps, the value from the other map will overwrite the value in this map
+     * (or merge via {@link Mergeable} if supported).
      *
      * @param other the other StyleData to merge into this one
      */
+    @SuppressWarnings({"unchecked", "rawtypes"})
     public void merge(StyleData other) {
-        properties.putAll(other.properties());
+        for (var entry : other.properties().entrySet()) {
+            var key = entry.getKey();
+            var incoming = entry.getValue();
+            var existing = properties.get(key);
+            if (existing instanceof Mergeable<?> mergeable && incoming != null) {
+                properties.put(key, ((Mergeable) mergeable).merge(incoming));
+            } else {
+                properties.put(key, incoming);
+            }
+        }
         renderHooks.addAll(other.renderHooks());
     }
 }
