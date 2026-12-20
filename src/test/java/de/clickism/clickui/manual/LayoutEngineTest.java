@@ -1,5 +1,7 @@
-package de.clickism.clickui;
+package de.clickism.clickui.manual;
 
+import de.clickism.clickui.BaseComponents;
+import de.clickism.clickui.UiElement;
 import de.clickism.clickui.elements.Box;
 import de.clickism.clickui.layout.Align;
 import de.clickism.clickui.layout.LayoutEngine;
