@@ -1,8 +1,9 @@
 package de.clickism.clickui.elements;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import de.clickism.clickui.UiElement;
+import de.clickism.clickui.layout.Rect;
 import de.clickism.clickui.layout.Size;
+import de.clickism.clickui.layout.Sizing;
 import de.clickism.clickui.render.RenderContext;
 import net.minecraft.resources.Identifier;
 
@@ -56,61 +57,127 @@ public class Image extends UiElement<Image> {
             return Size.ZERO;
         }
         if (keepAspectRatio) {
-            // Get current width from bounds if laid out, otherwise fall back to natural width
-            var currentWidth = bounds().width() - padding().horizontal();
-            if (currentWidth <= 0) {
-                currentWidth = width;
+            double aspectRatio = (double) height / width;
+            var max = effectiveMaxSize();
+            int maxWidth = max.width() == Integer.MAX_VALUE
+                ? Integer.MAX_VALUE
+                : Math.max(0, max.width() - padding().horizontal());
+            int maxHeight = max.height() == Integer.MAX_VALUE
+                ? Integer.MAX_VALUE
+                : Math.max(0, max.height() - padding().vertical());
+
+            // Natural width constrained by explicit sizing, without reading stale bounds().width()
+            int intrinsicWidth = width;
+            if (height().type() == Sizing.Type.FIXED) {
+                int fixedHeight = Math.max(0, height().fixed() - padding().vertical());
+                intrinsicWidth = (int) Math.round(fixedHeight / aspectRatio);
             }
-            // Calculate height based on aspect ratio
-            var aspectRatio = (double) height / width;
-            var calculatedHeight = (int) Math.round(currentWidth * aspectRatio);
-            // Check that height is less than maxHeight
-            int maxHeight = effectiveMaxSize().height() - padding().vertical();
-            if (maxHeight > 0 && calculatedHeight > maxHeight) {
-                calculatedHeight = maxHeight;
-                // Recalculate width based on new height
-                currentWidth = (int) Math.round(calculatedHeight / aspectRatio);
+            if (intrinsicWidth > maxWidth) {
+                intrinsicWidth = maxWidth;
             }
-            return new Size(Math.max(0, currentWidth), Math.max(0, calculatedHeight));
+            int naturalHeight = (int) Math.round(intrinsicWidth * aspectRatio);
+            if (naturalHeight > maxHeight) {
+                naturalHeight = maxHeight;
+                intrinsicWidth = (int) Math.round(naturalHeight / aspectRatio);
+            }
+
+            // Height follows the laid-out width (resolved before measureIntrinsicHeights) when available
+            int layoutWidth = bounds().width() - padding().horizontal();
+            int widthForHeight = layoutWidth > 0
+                ? layoutWidth
+                : intrinsicWidth;
+            int intrinsicHeight = (int) Math.round(widthForHeight * aspectRatio);
+            if (intrinsicHeight > maxHeight) {
+                intrinsicHeight = maxHeight;
+            }
+            return new Size(Math.max(0, intrinsicWidth), Math.max(0, intrinsicHeight));
         }
         return new Size(width, height);
     }
 
     @Override
     public Size defaultMinSize() {
+        if (texture == null || width <= 0 || height <= 0) {
+            return Size.ZERO;
+        }
+        if (keepAspectRatio) {
+            // Allow aspect-ratio images to shrink to fit smaller containers
+            return new Size(padding().horizontal(), padding().vertical());
+        }
         // Don't shrink by default; include padding to match layout contract
-        var intrinsic = intrinsicSize();
         return new Size(
-            intrinsic.width() + padding().horizontal(),
-            intrinsic.height() + padding().vertical()
+            width + padding().horizontal(),
+            height + padding().vertical()
         );
+    }
+
+    /**
+     * Returns the rectangle in which the texture itself is actually drawn in layout coordinates,
+     * accounting for padding and aspect-ratio fitting when {@code keepAspectRatio} is enabled.
+     *
+     * @return the drawn image rectangle, or {@link Rect#ZERO} if the image has no drawable area
+     */
+    public Rect imageBounds() {
+        var bounds = bounds();
+        var padding = padding();
+        int renderWidth = bounds.width() - padding.horizontal();
+        int renderHeight = bounds.height() - padding.vertical();
+        if (renderWidth <= 0 || renderHeight <= 0) {
+            return Rect.ZERO;
+        }
+        int drawX = bounds.x() + padding.left();
+        int drawY = bounds.y() + padding.top();
+        int drawWidth = renderWidth;
+        int drawHeight = renderHeight;
+        if (keepAspectRatio && width > 0 && height > 0) {
+            double scale = Math.min((double) renderWidth / width, (double) renderHeight / height);
+            drawWidth = Math.min(renderWidth, Math.max(1, (int) Math.round(width * scale)));
+            drawHeight = Math.min(renderHeight, Math.max(1, (int) Math.round(height * scale)));
+            drawX += (renderWidth - drawWidth) / 2;
+            drawY += (renderHeight - drawHeight) / 2;
+        }
+        return new Rect(drawX, drawY, drawWidth, drawHeight);
+    }
+
+    /**
+     * Returns the rectangle in which the texture itself is actually drawn in screen coordinates,
+     * accounting for ancestor scroll offsets, padding, and aspect-ratio fitting.
+     *
+     * @return the drawn image rectangle in screen coordinates, or {@link Rect#ZERO} if not drawable
+     */
+    public Rect imageRenderBounds() {
+        var local = imageBounds();
+        if (local.isEmpty()) {
+            return Rect.ZERO;
+        }
+        var screenPos = renderPosition();
+        int offsetX = local.x() - bounds().x();
+        int offsetY = local.y() - bounds().y();
+        return new Rect(screenPos.x() + offsetX, screenPos.y() + offsetY, local.width(), local.height());
     }
 
     @Override
     public void render(RenderContext context) {
         if (texture == null) return;
+        var rect = imageBounds();
+        if (rect.isEmpty()) return;
         var graphics = context.graphics();
-        var bounds = bounds();
-        var padding = padding();
-        var renderWidth = bounds.width() - padding.horizontal();
-        var renderHeight = bounds.height() - padding.vertical();
-        if (renderWidth <= 0 || renderHeight <= 0) return;
         // Override render to enable blending for semi-transparent textures
         // TODO: Check if transparency works!
-        //? if < 26.1 {
+        //? if <26.1 {
         /*RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         *///?}
         // Render image
         graphics.renderImage(
             texture,
-            bounds.x() + padding.left(),
-            bounds.y() + padding.top(),
-            renderWidth,
-            renderHeight
+            rect.x(),
+            rect.y(),
+            rect.width(),
+            rect.height()
         );
         // Revert blending
-        //? if < 26.1
+        //? if <26.1
         //RenderSystem.disableBlend();
     }
 }

@@ -119,12 +119,13 @@ public abstract class UiElement<S extends UiElement<S>>
      */
     @ApiStatus.Internal
     public final Size effectiveMinSize() {
+        var max = effectiveMaxSize();
         var minWidth = width().min() != null
             ? width().min()
-            : defaultMinSize().width();
+            : Math.min(defaultMinSize().width(), max.width());
         var minHeight = height().min() != null
             ? height().min()
-            : defaultMinSize().height();
+            : Math.min(defaultMinSize().height(), max.height());
         return new Size(minWidth, minHeight);
     }
 
@@ -626,7 +627,7 @@ public abstract class UiElement<S extends UiElement<S>>
      * @return whether the tooltip of this element is currently visible
      */
     public boolean isTooltipVisible() {
-        return tooltip != null && state().hovered();
+        return tooltip() != null && state().hovered();
     }
 
     /**

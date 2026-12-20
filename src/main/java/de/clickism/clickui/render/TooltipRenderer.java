@@ -51,8 +51,9 @@ public class TooltipRenderer {
             tooltipY = Math.max(0, screen.height - bounds.height() - offset);
         }
 
-        // Render the tooltip at the calculated position
+        // Render the tooltip at the calculated position in a new stratum so it appears above all UI elements
         var graphics = context.graphics();
+        graphics.nextStratum();
         graphics.push();
         try {
             graphics.translate((float) tooltipX, (float) tooltipY);

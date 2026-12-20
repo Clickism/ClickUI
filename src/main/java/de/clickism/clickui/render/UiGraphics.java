@@ -364,6 +364,16 @@ public class UiGraphics {
     //~}
 
     /**
+     * Advances to the next rendering stratum so subsequent draw calls render strictly above previous ones.
+     * <p>
+     * On Minecraft versions prior to 26.1, this is a no-op.
+     */
+    public void nextStratum() {
+        //? if >= 26.1
+        graphics.nextStratum();
+    }
+
+    /**
      * Renders the background for a tooltip within the specified bounds using the given style.
      *
      * @param bounds The rectangular bounds of the tooltip background.

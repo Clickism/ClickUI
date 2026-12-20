@@ -191,6 +191,106 @@ class LayoutTest implements BaseComponents {
     }
 
     @Test
+    void imageKeepAspectRatioFitsInsideSmallerFixedContainerWithoutOverflow() {
+        //? if >= 1.21.1 {
+        var texture = Identifier.withDefaultNamespace("textures/block/stone.png");
+        //?} else
+        //var texture = Identifier.tryParse("textures/block/stone.png");
+
+        // Wide image (192x64, 3:1) inside a 45x45 box with padding(2) -> inner 41x41
+        var wide = new Image(texture, 192, 64)
+            .grow()
+            .maxWidth(45)
+            .maxHeight(45)
+            .keepAspectRatio(true);
+        var wideBox = box().size(45).padding(2).children(wide);
+        engine.layout(wideBox);
+        assertEquals(41, wide.bounds().width());
+        assertEquals(41, wide.bounds().height());
+        var wideDraw = wide.imageBounds();
+        assertEquals(41, wideDraw.width());
+        assertEquals(14, wideDraw.height());
+        assertTrue(wideDraw.x() >= 2 && wideDraw.x() + wideDraw.width() <= 43);
+        assertTrue(wideDraw.y() >= 2 && wideDraw.y() + wideDraw.height() <= 43);
+
+        // Tall image (64x192, 1:3) inside a 45x45 box with padding(2) -> inner 41x41
+        var tall = new Image(texture, 64, 192)
+            .grow()
+            .maxWidth(45)
+            .maxHeight(45)
+            .keepAspectRatio(true);
+        var tallBox = box().size(45).padding(2).children(tall);
+        engine.layout(tallBox);
+        assertEquals(41, tall.bounds().width());
+        assertEquals(41, tall.bounds().height());
+        var tallDraw = tall.imageBounds();
+        assertEquals(14, tallDraw.width());
+        assertEquals(41, tallDraw.height());
+        assertTrue(tallDraw.x() >= 2 && tallDraw.x() + tallDraw.width() <= 43);
+        assertTrue(tallDraw.y() >= 2 && tallDraw.y() + tallDraw.height() <= 43);
+
+        // Square image (128x128) inside a 45x45 box with padding(2) -> inner 41x41
+        var square = new Image(texture, 128, 128)
+            .grow()
+            .maxWidth(45)
+            .maxHeight(45)
+            .keepAspectRatio(true);
+        var squareBox = box().size(45).padding(2).children(square);
+        engine.layout(squareBox);
+        assertEquals(41, square.bounds().width());
+        assertEquals(41, square.bounds().height());
+        assertEquals(new Rect(2, 2, 41, 41), square.imageBounds());
+    }
+
+    @Test
+    void imageKeepAspectRatioFitsInGrowWidthPanelAndRelayoutsCleanly() {
+        //? if >= 1.21.1 {
+        var texture = Identifier.withDefaultNamespace("textures/block/stone.png");
+        //?} else
+        //var texture = Identifier.tryParse("textures/block/stone.png");
+
+        // Simulates darkBoxOutlined().maxWidth(120).padding(4) -> inner 112 -> ImageWithPicker.growWidth().padding(2) -> inner 108
+        var wide = new Image(texture, 256, 64)
+            .grow()
+            .maxWidth(112)
+            .maxHeight(112)
+            .keepAspectRatio(true);
+        var picker = box().growWidth().padding(2).children(wide);
+        var panel = box().maxWidth(120).padding(4).growWidth().children(picker);
+        var root = box().width(400).height(300).children(panel);
+
+        engine.layout(root);
+        assertEquals(120, panel.bounds().width());
+        assertEquals(112, picker.bounds().width());
+        assertEquals(108, wide.bounds().width());
+        assertEquals(27, wide.bounds().height());
+        assertEquals(31, picker.bounds().height());
+
+        // Re-layout inside a narrower root (80px -> panel 80 -> picker 72 -> wide 68)
+        root.width(80);
+        engine.layout(root);
+        assertEquals(80, panel.bounds().width());
+        assertEquals(72, picker.bounds().width());
+        assertEquals(68, wide.bounds().width());
+        assertEquals(17, wide.bounds().height());
+    }
+
+    @Test
+    void imageRespectsExplicitMaxWidthEvenWithoutKeepAspectRatio() {
+        //? if >= 1.21.1 {
+        var texture = Identifier.withDefaultNamespace("textures/block/stone.png");
+        //?} else
+        //var texture = Identifier.tryParse("textures/block/stone.png");
+
+        var img = new Image(texture, 128, 64).maxWidth(40);
+        var root = box().width(200).height(200).children(img);
+        engine.layout(root);
+
+        assertEquals(40, img.bounds().width());
+        assertEquals(64, img.bounds().height());
+    }
+
+    @Test
     void rectIsEmptyHandlesZeroAndNegativeDimensions() {
         assertTrue(Rect.ZERO.isEmpty());
         assertTrue(new Rect(0, 0, -5, 10).isEmpty());
