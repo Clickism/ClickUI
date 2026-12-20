@@ -79,6 +79,8 @@ dependencies {
         parchment("org.parchmentmc.data:parchment-${property("deps.parchment")}@zip")
     })
 
+    modCompileOnly("net.fabricmc:fabric-loader:${property("deps.fabric_loader")}")
+
     // Testmod-only dependencies
     "modTestmodImplementation"("net.fabricmc:fabric-loader:${property("deps.fabric_loader")}")
     "modTestmodImplementation"("net.fabricmc.fabric-api:fabric-api:${property("deps.fabric_api")}")
