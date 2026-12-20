@@ -138,6 +138,55 @@ class ElementAndEventTest implements BaseComponents {
         assertSame(memoizedFirst, component.memoizedBox);
     }
 
+    @Test
+    void dragSurvivesComponentRebuildDetachingElement() {
+        var events = new ArrayList<String>();
+        var parentComponent = new TestDraggableRebuildComponent(events);
+        parentComponent.rebuildIfNeeded();
+
+        var tracker = new UiEventHandler.DragTracker(parentComponent);
+        var initialChild = parentComponent.childLeaf;
+
+        // Start dragging the non-memoized child leaf, then rebuild the parent component
+        tracker.start(initialChild, 10, 10, 0);
+        parentComponent.invalidateTree();
+        parentComponent.rebuildIfNeeded();
+        assertNotSame(initialChild, parentComponent.childLeaf);
+        assertNull(initialChild.parent());
+
+        // Dragging and releasing should still propagate to the element and its captured parent
+        assertTrue(tracker.drag(25, 30, 15, 20, 0));
+        tracker.end(25, 30, 0);
+        assertFalse(tracker.drag(30, 35, 5, 5, 0));
+
+        assertEquals(List.of(
+            "child:start", "parent:start",
+            "child:drag", "parent:drag",
+            "child:end", "parent:end"
+        ), events);
+    }
+
+    private static class TestDraggableRebuildComponent extends UiComponent<TestDraggableRebuildComponent> {
+        private final List<String> events;
+        UiElement<?> childLeaf;
+
+        TestDraggableRebuildComponent(List<String> events) {
+            this.events = events;
+            onDragStart(e -> events.add("parent:start"));
+            onDrag(e -> events.add("parent:drag"));
+            onDragEnd(e -> events.add("parent:end"));
+        }
+
+        @Override
+        protected void build() {
+            childLeaf = box()
+                .onDragStart(e -> events.add("child:start"))
+                .onDrag(e -> events.add("child:drag"))
+                .onDragEnd(e -> events.add("child:end"));
+            add(childLeaf);
+        }
+    }
+
     private static class TestOverlayElement extends UiElement<TestOverlayElement> {
         @Override
         public void render(RenderContext context) {

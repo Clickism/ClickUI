@@ -39,7 +39,7 @@ public class VersionUtil {
         return new UiGraphics.Sprite(texture);
         //?} else {
         /*int textureY = disabled ? 46 : 66;
-        var texture = new Identifier("textures/gui/widgets.png");
+        var texture = Identifier.tryParse("textures/gui/widgets.png");
         return new UiGraphics.Sprite(
             texture,
             20, 4, 200, 20,
@@ -54,7 +54,7 @@ public class VersionUtil {
             : Identifier.withDefaultNamespace("widget/checkbox");
         return new UiGraphics.Sprite(texture);
         //?} else {
-        /*var texture = new Identifier("textures/gui/checkbox.png");
+        /*var texture = Identifier.tryParse("textures/gui/checkbox.png");
         int textureY = checked ? 20 : 0;
         return new UiGraphics.Sprite(
             texture,

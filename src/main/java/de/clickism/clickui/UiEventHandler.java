@@ -13,7 +13,9 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 //? if >= 26.1 {
@@ -35,16 +37,10 @@ public abstract class UiEventHandler extends Screen {
      * Keep track of the focused element
      */
     private @Nullable UiElement<?> focusedElement = null;
-    /**
-     * Keep track of the dragged element
-     */
-    private @Nullable UiElement<?> draggedElement = null;
-    private double dragStartX = 0;
-    private double dragStartY = 0;
-
     private final HitTester hitTester = new HitTester();
 
     private final UiElement<?> root;
+    private final DragTracker dragTracker;
 
     private final Set<Integer> pressedKeys = new HashSet<>();
 
@@ -57,6 +53,7 @@ public abstract class UiEventHandler extends Screen {
     protected UiEventHandler(Component component, UiElement<?> root) {
         super(component);
         this.root = root;
+        this.dragTracker = new DragTracker(root);
     }
 
     @Override
@@ -70,7 +67,7 @@ public abstract class UiEventHandler extends Screen {
     public void removed() {
         super.removed();
         pressedKeys.clear();
-        draggedElement = null;
+        dragTracker.clear();
 
         // Handle SDL input
         //? if >=26.3
@@ -348,14 +345,7 @@ public abstract class UiEventHandler extends Screen {
         if (fireMouseEvent(event)) {
             if (hoveredElement == null || hoveredElement.disabled()) return true;
             // Start dragging
-            draggedElement = hoveredElement;
-            dragStartX = mouseX;
-            dragStartY = mouseY;
-            var dragEvent = new DragStartEvent(hoveredElement, mouseX, mouseY, button, new EventState());
-            draggedElement.propagateEventUp(dragEvent);
-            if (!dragEvent.state().consumed()) {
-                root.propagateEventDownGlobal(dragEvent);
-            }
+            dragTracker.start(hoveredElement, mouseX, mouseY, button);
             return true;
         }
 
@@ -371,15 +361,7 @@ public abstract class UiEventHandler extends Screen {
         var fired = fireMouseEvent(event);
 
         // End dragging
-        if (draggedElement != null) {
-            var dragged = draggedElement;
-            draggedElement = null;
-            var dragEndEvent = new DragEndEvent(dragged, dragStartX, dragStartY, mouseX, mouseY, button, new EventState());
-            dragged.propagateEventUp(dragEndEvent);
-            if (!dragEndEvent.state().consumed()) {
-                root.propagateEventDownGlobal(dragEndEvent);
-            }
-        }
+        dragTracker.end(mouseX, mouseY, button);
 
         return fired;
     }
@@ -401,24 +383,7 @@ public abstract class UiEventHandler extends Screen {
     public boolean mouseDragged(MouseButtonEvent screenEvent, double dragX, double dragY) {
         int mouseX = (int) screenEvent.x(); int mouseY = (int) screenEvent.y(); int button = screenEvent.button();
 
-        if (draggedElement == null || draggedElement.disabled() || !isAttached(draggedElement)) return false;
-        // Fire mouse drag event to the dragged element
-        var event = new DragEvent(
-            draggedElement,
-            dragStartX,
-            dragStartY,
-            mouseX,
-            mouseY,
-            dragX,
-            dragY,
-            button,
-            new EventState()
-        );
-        draggedElement.propagateEventUp(event);
-        if (!event.state().consumed()) {
-            root.propagateEventDownGlobal(event);
-        }
-        return true;
+        return dragTracker.drag(mouseX, mouseY, dragX, dragY, button);
     }
     
     //~}
@@ -480,5 +445,81 @@ public abstract class UiEventHandler extends Screen {
 
     private void unwrapEvent() {
         // Nothing, used as placeholder for versioning
+    }
+
+    /**
+     * Tracks an active mouse drag gesture and propagates drag lifecycle events.
+     * <p>
+     * Captures the ancestor propagation chain on drag start so in-progress drags survive
+     * component rebuilds that detach and replace non-memoized elements mid-drag.
+     */
+    static final class DragTracker {
+        private final UiElement<?> root;
+        private @Nullable UiElement<?> draggedElement = null;
+        private final List<UiElement<?>> propagationChain = new ArrayList<>();
+        private double startX = 0;
+        private double startY = 0;
+
+        DragTracker(UiElement<?> root) {
+            this.root = root;
+        }
+
+        void start(UiElement<?> element, double mouseX, double mouseY, int button) {
+            draggedElement = element;
+            propagationChain.clear();
+            for (UiElement<?> current = element; current != null; current = current.parent()) {
+                propagationChain.add(current);
+            }
+            startX = mouseX;
+            startY = mouseY;
+            var dragEvent = new DragStartEvent(element, mouseX, mouseY, button, new EventState());
+            propagate(element, List.copyOf(propagationChain), dragEvent);
+        }
+
+        boolean drag(double mouseX, double mouseY, double dragX, double dragY, int button) {
+            if (draggedElement == null || draggedElement.disabled()) return false;
+            var event = new DragEvent(
+                draggedElement,
+                startX,
+                startY,
+                mouseX,
+                mouseY,
+                dragX,
+                dragY,
+                button,
+                new EventState()
+            );
+            propagate(draggedElement, List.copyOf(propagationChain), event);
+            return true;
+        }
+
+        void end(double mouseX, double mouseY, int button) {
+            if (draggedElement == null) return;
+            var dragged = draggedElement;
+            var chain = List.copyOf(propagationChain);
+            clear();
+            var dragEndEvent = new DragEndEvent(dragged, startX, startY, mouseX, mouseY, button, new EventState());
+            propagate(dragged, chain, dragEndEvent);
+        }
+
+        void clear() {
+            draggedElement = null;
+            propagationChain.clear();
+        }
+
+        private void propagate(UiElement<?> target, List<UiElement<?>> chain, Event event) {
+            if (target.root() == this.root) {
+                target.propagateEventUp(event);
+            } else {
+                for (var element : chain) {
+                    if (element.disabled()) continue;
+                    element.events().fireEvent(event);
+                    if (event.state().consumed()) break;
+                }
+            }
+            if (!event.state().consumed()) {
+                root.propagateEventDownGlobal(event);
+            }
+        }
     }
 }

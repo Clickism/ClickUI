@@ -6,6 +6,8 @@ import de.clickism.clickui.layout.Size;
 import de.clickism.clickui.layout.Sizing;
 import de.clickism.clickui.render.RenderContext;
 import net.minecraft.resources.Identifier;
+//? if <26.1
+//import com.mojang.blaze3d.systems.RenderSystem;
 
 /**
  * A UI element that displays an image from a specified texture resource.
