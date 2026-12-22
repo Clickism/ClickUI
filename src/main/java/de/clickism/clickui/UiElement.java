@@ -157,6 +157,37 @@ public abstract class UiElement<S extends UiElement<S>>
     }
 
     /**
+     * Returns the effective padding used by the layout engine when measuring and positioning children.
+     * <p>
+     * By default this returns {@link #padding()}, but container elements such as scrollable boxes
+     * may add extra insets (for example, to reserve space for a scrollbar).
+     *
+     * @return the effective layout padding of this element
+     */
+    @ApiStatus.Internal
+    public Padding effectivePadding() {
+        return padding();
+    }
+
+    /**
+     * Resets any layout-derived state on this element before a layout pass begins.
+     */
+    @ApiStatus.Internal
+    public void resetLayoutState() {
+        // No-op by default
+    }
+
+    /**
+     * Updates any layout-derived state after width and height measurement finishes.
+     *
+     * @return {@code true} if layout-affecting state changed and another layout pass is required
+     */
+    @ApiStatus.Internal
+    public boolean updateLayoutAfterMeasure() {
+        return false;
+    }
+
+    /**
      * Gets the bounds of this element, which is the rectangle that this element occupies in the coordinate space.
      *
      * @return The bounds of this element.

@@ -125,6 +125,151 @@ class LayoutTest implements BaseComponents {
     }
 
     @Test
+    void overflowingScrollableBoxPushesGrowWidthContentAsideForScrollbar() {
+        var child = box().growWidth().height(300);
+        var scrollBox = box()
+            .vertical()
+            .scrollable(true)
+            .padding(8)
+            .width(200)
+            .height(100)
+            .children(child);
+
+        engine.layout(scrollBox);
+
+        // User-facing padding is unchanged
+        assertEquals(Padding.create(8), scrollBox.padding());
+        // Available width: 200 - 8 (left) - 8 (right) - 6 (scrollbar) = 178
+        assertEquals(178, child.bounds().width());
+        assertEquals(8, child.bounds().x());
+        // Child right edge (186) + right padding (8) = 194 == scrollbar start (200 - 6)
+        assertEquals(194, child.bounds().x() + child.bounds().width() + scrollBox.padding().right());
+    }
+
+    @Test
+    void nonOverflowingScrollableBoxDoesNotReserveScrollbarSpace() {
+        var child = box().growWidth().height(50);
+        var scrollBox = box()
+            .vertical()
+            .scrollable(true)
+            .padding(8)
+            .width(200)
+            .height(100)
+            .children(child);
+
+        engine.layout(scrollBox);
+
+        // Full inner width: 200 - 16 = 184
+        assertEquals(184, child.bounds().width());
+    }
+
+    @Test
+    void overflowingScrollableBoxShiftsAlignedChildrenLeftOfScrollbar() {
+        var endChild = box().width(50).height(300);
+        var endScrollBox = box()
+            .vertical()
+            .scrollable(true)
+            .crossAlign(Align.END)
+            .width(200)
+            .height(100)
+            .children(endChild);
+
+        engine.layout(endScrollBox);
+
+        // Right edge of end-aligned child should sit flush against scrollbar (200 - 6 = 194)
+        assertEquals(144, endChild.bounds().x());
+        assertEquals(194, endChild.bounds().x() + endChild.bounds().width());
+
+        var centeredChild = box().width(50).height(300);
+        var centeredScrollBox = box()
+            .vertical()
+            .scrollable(true)
+            .crossAlign(Align.CENTER)
+            .width(200)
+            .height(100)
+            .children(centeredChild);
+
+        engine.layout(centeredScrollBox);
+
+        // Centered in 194px: (194 - 50) / 2 = 72
+        assertEquals(72, centeredChild.bounds().x());
+    }
+
+    @Test
+    void overflowingFitWidthScrollableBoxExpandsForScrollbar() {
+        var child = box().width(50).height(300);
+        var scrollBox = box()
+            .vertical()
+            .scrollable(true)
+            .height(100)
+            .children(child);
+
+        engine.layout(scrollBox);
+
+        // Container expands from 50 to 56 so the 6px scrollbar doesn't cover the child
+        assertEquals(56, scrollBox.bounds().width());
+        assertEquals(50, child.bounds().width());
+        assertEquals(0, child.bounds().x());
+    }
+
+    @Test
+    void overflowingHorizontalScrollableBoxPushesContentAsideForScrollbar() {
+        var child = box().growWidth().height(300);
+        var scrollBox = box()
+            .horizontal()
+            .scrollable(true)
+            .width(200)
+            .height(100)
+            .children(child);
+
+        engine.layout(scrollBox);
+
+        assertEquals(194, child.bounds().width());
+    }
+
+    @Test
+    void scrollableBoxReclaimsScrollbarSpaceWhenNoLongerOverflowing() {
+        var child = box().growWidth().height(300);
+        var scrollBox = box()
+            .vertical()
+            .scrollable(true)
+            .width(200)
+            .height(100)
+            .children(child);
+
+        engine.layout(scrollBox);
+        assertEquals(194, child.bounds().width());
+
+        // Shrink child so it no longer overflows, then re-layout
+        child.height(50);
+        engine.layout(scrollBox);
+        assertEquals(200, child.bounds().width());
+    }
+
+    @Test
+    void nestedScrollableBoxesEachReserveScrollbarSpace() {
+        var innerChild = box().growWidth().height(300);
+        var innerScroll = box()
+            .vertical()
+            .scrollable(true)
+            .growWidth()
+            .height(150)
+            .children(innerChild);
+        var outerScroll = box()
+            .vertical()
+            .scrollable(true)
+            .width(200)
+            .height(100)
+            .children(innerScroll);
+
+        engine.layout(outerScroll);
+
+        // Outer reserves 6px -> inner gets 194px; inner reserves 6px -> innerChild gets 188px
+        assertEquals(194, innerScroll.bounds().width());
+        assertEquals(188, innerChild.bounds().width());
+    }
+
+    @Test
     void uiElementTreePrepareRenderDetachesTemporaryScreenWrapper() {
         var root = box().grow();
         var tree = new UiElementTree(root);

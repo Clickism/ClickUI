@@ -24,20 +24,39 @@ public class LayoutEngine {
      * @param root the root element to layout
      */
     public void layout(UiElement<?> root) {
+        // Reset any layout-derived state (e.g. reserved scrollbar space)
+        Util.preOrder(root, UiElement::resetLayoutState);
         // Set the root element's position to (0, 0)
         root.bounds(root.bounds().withPosition(0, 0));
-        // Measure intrinsic widths
-        measureIntrinsicWidths(root);
-        // Grow widths of elements with GROW sizing
-        growOrShrinkWidths(root);
-        // Wrap elements that implement Wrappable
-        wrapElements(root);
-        // Measure intrinsic heights
-        measureIntrinsicHeights(root);
-        // Grow heights of elements with GROW sizing
-        growOrShrinkHeights(root);
+
+        boolean needsRelayout;
+        do {
+            // Measure intrinsic widths
+            measureIntrinsicWidths(root);
+            // Grow widths of elements with GROW sizing
+            growOrShrinkWidths(root);
+            // Wrap elements that implement Wrappable
+            wrapElements(root);
+            // Measure intrinsic heights
+            measureIntrinsicHeights(root);
+            // Grow heights of elements with GROW sizing
+            growOrShrinkHeights(root);
+
+            needsRelayout = updateLayoutAfterMeasure(root);
+        } while (needsRelayout);
+
         // Calculate positions
         calculatePositions(root, 0, 0);
+    }
+
+    private boolean updateLayoutAfterMeasure(UiElement<?> element) {
+        boolean changed = element.updateLayoutAfterMeasure();
+        for (var child : element.children()) {
+            if (updateLayoutAfterMeasure(child)) {
+                changed = true;
+            }
+        }
+        return changed;
     }
 
     /**
@@ -93,7 +112,7 @@ public class LayoutEngine {
         }
 
         // Add padding to the calculated size
-        var padding = element.padding();
+        var padding = element.effectivePadding();
         width += padding.horizontal();
         height += padding.vertical();
 
@@ -192,7 +211,7 @@ public class LayoutEngine {
 
         // Calculate remaining axis space
         int remainingMain = parent.bounds().mainSize(axis);
-        remainingMain -= parent.padding().mainPadding(axis);
+        remainingMain -= parent.effectivePadding().mainPadding(axis);
         remainingMain -= parent.totalChildGap();
         remainingMain -= totalChildrenMainSize(parent);
 
@@ -400,7 +419,7 @@ public class LayoutEngine {
         var allowShrinkCross = parent.shrinkChildrenIfOverflowing(axis.opposite());
 
         // Calculate remaining cross space
-        var totalCross = Math.max(0, parent.bounds().crossSize(axis) - parent.padding().crossPadding(axis));
+        var totalCross = Math.max(0, parent.bounds().crossSize(axis) - parent.effectivePadding().crossPadding(axis));
 
         // Grow or shrink all children
         for (var child : parent.layoutChildren()) {
@@ -462,7 +481,7 @@ public class LayoutEngine {
 
         // Calculate position of children based on layout axis and padding
         var horizontal = element.axis().isHorizontal();
-        var padding = element.padding();
+        var padding = element.effectivePadding();
         // Set up starting positions
         int currentMain = horizontal
             ? x + padding.left()
@@ -521,8 +540,8 @@ public class LayoutEngine {
     private int mainOffsetToAlign(UiElement<?> parent, Line line) {
         int lineSize = line.mainSize;
         int available = parent.axis().isHorizontal()
-            ? parent.bounds().width() - parent.padding().horizontal()
-            : parent.bounds().height() - parent.padding().vertical();
+            ? parent.bounds().width() - parent.effectivePadding().horizontal()
+            : parent.bounds().height() - parent.effectivePadding().vertical();
 
         int remaining = available - lineSize;
         if (parent.clipsChildren() && remaining < 0) {
@@ -548,8 +567,8 @@ public class LayoutEngine {
             : child.bounds().width();
 
         int available = parent.axis().isHorizontal()
-            ? parent.bounds().height() - parent.padding().vertical()
-            : parent.bounds().width() - parent.padding().horizontal();
+            ? parent.bounds().height() - parent.effectivePadding().vertical()
+            : parent.bounds().width() - parent.effectivePadding().horizontal();
 
         var crossRemaining = available - totalLineCrossSize;
         if (parent.clipsChildren() && crossRemaining < 0) {
@@ -671,7 +690,7 @@ public class LayoutEngine {
     private static List<Line> wrapChildrenIfNeeded(UiElement<?> parent) {
         var axis = parent.axis();
         // Maximum main size for a line
-        int maxMainSize = parent.bounds().mainSize(axis) - parent.padding().mainPadding(axis);
+        int maxMainSize = parent.bounds().mainSize(axis) - parent.effectivePadding().mainPadding(axis);
 
         List<Line> lines = new ArrayList<>();
         Line line = new Line();
@@ -745,7 +764,7 @@ public class LayoutEngine {
     private void wrapElements(UiElement<?> element) {
         if (element instanceof Wrappable wrappable) {
             int maxWidth = element.bounds().width()
-                           - element.padding().horizontal();
+                           - element.effectivePadding().horizontal();
             if (maxWidth > 0) {
                 wrappable.wrap(maxWidth);
             }

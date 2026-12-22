@@ -2,6 +2,7 @@ package de.clickism.clickui.elements;
 
 import de.clickism.clickui.UiElement;
 import de.clickism.clickui.layout.Axis;
+import de.clickism.clickui.layout.Padding;
 import de.clickism.clickui.layout.Point;
 import de.clickism.clickui.render.RenderContext;
 import net.minecraft.util.Mth;
@@ -49,6 +50,11 @@ public class Box extends UiElement<Box> {
      * Whether the scrollbar is currently being dragged by the user.
      */
     private boolean draggingScrollbar = false;
+
+    /**
+     * Whether space for the vertical scrollbar is currently reserved in layout.
+     */
+    private boolean scrollbarReserved = false;
 
     /**
      * Creates a new Box element with default settings.
@@ -106,7 +112,10 @@ public class Box extends UiElement<Box> {
      * @return this box instance for chaining
      */
     public Box scrollable(boolean scrollable) {
-        this.scrollable = scrollable;
+        if (this.scrollable != scrollable) {
+            this.scrollable = scrollable;
+            invalidateLayout();
+        }
         return this;
     }
 
@@ -181,6 +190,34 @@ public class Box extends UiElement<Box> {
             return false;
         }
         return super.shrinkChildrenIfOverflowing(axis);
+    }
+
+    @Override
+    public Padding effectivePadding() {
+        var padding = super.effectivePadding();
+        if (!scrollable || !scrollbarReserved) {
+            return padding;
+        }
+        return new Padding(
+            padding.top(),
+            padding.right() + SCROLLBAR_WIDTH,
+            padding.bottom(),
+            padding.left()
+        );
+    }
+
+    @Override
+    public void resetLayoutState() {
+        this.scrollbarReserved = false;
+    }
+
+    @Override
+    public boolean updateLayoutAfterMeasure() {
+        if (scrollable && !scrollbarReserved && isOverflowing()) {
+            scrollbarReserved = true;
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -265,8 +302,12 @@ public class Box extends UiElement<Box> {
         }
         // Render children with scroll offset
         var graphics = context.graphics();
-        // Enable scissor to clip children
-        graphics.withElementScissor(this, () -> {
+        // Enable scissor to clip children (excluding the scrollbar area when overflowing)
+        var scissorBounds = graphics.scissorBounds(this);
+        if (isOverflowing()) {
+            scissorBounds = scissorBounds.withWidth(Math.max(0, scissorBounds.width() - scrollbarWidth()));
+        }
+        graphics.withScissor(scissorBounds, () -> {
             graphics.push();
             try {
                 // Apply scroll offset
