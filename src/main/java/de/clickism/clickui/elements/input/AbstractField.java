@@ -750,10 +750,14 @@ public abstract class AbstractField<S extends AbstractField<S>>
 
     @Override
     public void render(RenderContext context) {
-        // Always clip text to the field bounds (whether scrolling or clipped)
-        context.graphics().withElementScissor(this, () -> {
+        // Render with scissor enabled
+        if (scrolling) {
+            context.graphics().withElementScissor(this, () -> {
+                renderTextField(context);
+            });
+        } else {
             renderTextField(context);
-        });
+        }
     }
 
     /**
