@@ -53,9 +53,9 @@ public class TooltipRenderer {
 
         // Render the tooltip at the calculated position in a new stratum so it appears above all UI elements
         var graphics = context.graphics();
-        graphics.nextStratum();
         graphics.push();
         try {
+            graphics.nextStratum();
             graphics.translate((float) tooltipX, (float) tooltipY);
 
             // Render background with padding
