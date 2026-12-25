@@ -1,5 +1,6 @@
 package de.clickism.clickui;
 
+import de.clickism.clickui.elements.Box;
 import de.clickism.clickui.event.Event;
 import de.clickism.clickui.event.EventManager;
 import de.clickism.clickui.event.EventTarget;
@@ -14,12 +15,15 @@ import de.clickism.clickui.style.StyleContext;
 import de.clickism.clickui.style.StyleData;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.ApiStatus;
+import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * An element in the UI hierarchy.
@@ -67,7 +71,7 @@ public abstract class UiElement<S extends UiElement<S>>
     private final EventManager events = new EventManager();
     private final EventManager globalEvents = new EventManager();
 
-    private @Nullable UiElement<?> tooltip = null;
+    private @Nullable Tooltip tooltip = null;
 
     /**
      * Calculated bounds of the element.
@@ -591,65 +595,83 @@ public abstract class UiElement<S extends UiElement<S>>
     }
 
     /**
-     * Returns the tooltip of this element, which is an element that is displayed when the user hovers over this element.
+     * Returns the tooltip of this element.
      *
      * @return the tooltip of this element, or null if no tooltip is set
      */
-    public UiElement<?> tooltip() {
+    public Tooltip tooltip() {
         return tooltip;
     }
 
     /**
-     * Sets the tooltip of this element, which is a text that is displayed when the user hovers over this element.
+     * Sets the tooltip of this element.
      *
-     * @param tooltip the tooltip to set, or null to clear the tooltip
+     * @param tooltip the tooltip to set
      * @return this element
      */
-    public S tooltip(@Nullable Component tooltip) {
-        return tooltip(tooltip, 200);
-    }
-
-    /**
-     * Sets the tooltip of this element, which is a text that is displayed when the user hovers over this element.
-     *
-     * @param tooltip  the tooltip to set, or null to clear the tooltip
-     * @param maxWidth the maximum width of the tooltip
-     * @return this element
-     */
-    public S tooltip(@Nullable Component tooltip, int maxWidth) {
-        return tooltip(tooltip != null
-            ? box()
-            .maxWidth(maxWidth)
-            .children(
-                text(tooltip)
-            )
-            : null);
-    }
-
-    /**
-     * Sets the tooltip of this element, which is a text that is displayed when the user hovers over this element.
-     *
-     * @param tooltip the tooltip to set, or null to clear the tooltip
-     * @return this element
-     */
-    public S tooltip(@Nullable String tooltip) {
-        return tooltip(tooltip != null
-            ? Component.literal(tooltip)
-            : null);
-    }
-
-    /**
-     * Sets the tooltip of this element, which is an element that is displayed when the user hovers over this element.
-     *
-     * @param tooltip the tooltip to set, or null to clear the tooltip
-     * @return this element
-     */
-    public S tooltip(@Nullable UiElement<?> tooltip) {
+    public S tooltip(@NotNull Tooltip tooltip) {
         this.tooltip = tooltip;
-        if (tooltip != null) {
-            this.tooltip.invalidateLayout();
-        }
         return self();
+    }
+
+    /**
+     * Clears the tooltip of this element.
+     *
+     * @return this element
+     */
+    public S clearTooltip() {
+        this.tooltip = null;
+        return self();
+    }
+
+    /**
+     * Sets the tooltip of this element.
+     *
+     * @param tooltip the tooltip to set
+     * @return this element
+     */
+    public S tooltip(@NotNull Component tooltip) {
+        return tooltip(Tooltip.of(tooltip));
+    }
+
+    /**
+     * Sets the tooltip of this element.
+     *
+     * @param tooltip the tooltip to set, or null to clear the tooltip
+     * @return this element
+     */
+    public S tooltip(@NotNull String tooltip) {
+        return tooltip(Tooltip.of(tooltip));
+    }
+
+    /**
+     * Sets the tooltip of this element.
+     *
+     * @param tooltip the tooltip to set, or null to clear the tooltip
+     * @return this element
+     */
+    public S tooltip(@NotNull UiElement<?> tooltip) {
+        return tooltip(Tooltip.of(tooltip));
+    }
+
+    /**
+     * Sets the tooltip of this element.
+     *
+     * @param tooltipSupplier the supplier of the tooltip to set, or null to clear the tooltip
+     * @return this element
+     */
+    public S tooltip(@NotNull Supplier<UiElement<?>> tooltipSupplier) {
+        return tooltip(Tooltip.of(tooltipSupplier));
+    }
+
+    /**
+     * Sets the tooltip of this element.
+     *
+     * @param tooltipSupplier the supplier of the tooltip to set, or null to clear the tooltip
+     * @return this element
+     */
+    public S tooltip(@NotNull Function<RenderContext, UiElement<?>> tooltipSupplier) {
+        return tooltip(Tooltip.of(tooltipSupplier));
     }
 
     /**
